@@ -121,16 +121,17 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     var n = el('input', { autocomplete: 'name', placeholder: 'שם מלא' });
     var p = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '050-0000000' });
     var e = el('input', { type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'name@example.com' });
-    app.appendChild(el('label', { text: 'שם מלא' }, [n]));
-    app.appendChild(el('label', { text: 'טלפון' }, [p]));
-    app.appendChild(el('label', { text: 'אימייל (לקבלת אישור הזמנה)' }, [e]));
+    app.appendChild(el('label', { text: 'שם מלא * (חובה)' }, [n]));
+    app.appendChild(el('label', { text: 'טלפון * (חובה)' }, [p]));
+    app.appendChild(el('label', { text: 'אימייל - אופציונלי (לקבלת אישור הזמנה)' }, [e]));
     app.appendChild(el('p', { class: 'hint', text: 'אם תשאיר את האימייל ריק, לא יישלח אישור במייל.' }));
     var err = el('div', { class: 'err' });
     var go = el('button', { class: 'btn', text: 'המשך להזמנה', style: 'width:100%' });
     go.onclick = function () {
       var name = n.value.trim(), phone = p.value.trim(), email = e.value.trim();
-      if (!name) { err.textContent = 'נא למלא שם'; return; }
-      if (phone.replace(/\D/g, '').length < 9) { err.textContent = 'נא למלא טלפון תקין'; return; }
+      n.required = true; p.required = true;
+      if (!name) { err.textContent = 'חובה למלא שם כדי להמשיך'; n.focus(); return; }
+      if (phone.replace(/\D/g, '').length < 9) { err.textContent = 'חובה למלא טלפון תקין כדי להמשיך'; p.focus(); return; }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = 'האימייל לא תקין'; return; }
       me = { name: name, phone: phone, email: email };
       try { localStorage.setItem(PKEY, JSON.stringify(me)); } catch (x) {}
