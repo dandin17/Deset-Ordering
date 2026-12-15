@@ -32,6 +32,15 @@ td input,td select{width:100%;min-width:0;min-height:44px;font-size:16px;padding
 td input[type=number]{min-width:70px}
 td.tot{font-weight:700;white-space:nowrap}
 tr.cust td{background:#FFF8EC}
+.btn.ok{background:#2F6B2A}
+.btn.okl{background:#fff;color:#2F6B2A;border:1px solid #2F6B2A;padding:0 14px}
+.grp{margin-bottom:14px}
+.grp-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#F3E9E4;border-bottom:1px solid #E3D3CB}
+.grp-h .nm{font-size:17px;font-weight:700}.grp-h .ph{font-size:14px;color:#6B5A5C}
+.grp-f{display:flex;justify-content:space-between;padding:10px 14px;font-weight:700;border-top:1px solid #E3D3CB}
+.rowacts{display:flex;gap:6px;justify-content:flex-end}
+.sortbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.sortbar select{min-height:44px;font-size:16px;padding:0 10px;border:1px solid #D9C6BD;border-radius:8px;background:#fff}
 .del{min-height:44px;min-width:44px;border:1px solid #D9C6BD;background:#fff;border-radius:8px;color:#A32D2D;cursor:pointer;font-size:18px}
 .sum{margin-top:14px;background:#4A2A2F;color:#fff;border-radius:12px;padding:16px 22px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 .sum .items{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
@@ -394,64 +403,110 @@ main{padding:14px 12px 96px}
   function fmtDate(iso) {
     try { return new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { return iso; }
   }
+  var sortA = 'name', sortH = 'date';
+  function keyOf(o) { return (o.customer || '') + '|' + (o.phone || ''); }
+  function cmpStr(x, y) { return String(x || '').localeCompare(String(y || ''), 'he'); }
+  function sortBox(cur, opts, onSel) {
+    var sel = el('select', { 'aria-label': 'מיון' });
+    opts.forEach(function (p) { var op = el('option', { value: p[0], text: p[1] }); if (p[0] === cur) op.selected = true; sel.appendChild(op); });
+    sel.onchange = function () { onSel(sel.value); };
+    return el('div', { class: 'sortbar' }, [el('span', { text: 'מיון לפי:' }), sel]);
+  }
+  function deliver(name, phone, ids) {
+    var key = name + '|' + phone, moved = [];
+    state.orders = state.orders.filter(function (o) {
+      var hit = keyOf(o) === key && (!ids || ids.indexOf(o.id) >= 0);
+      if (hit) moved.push(o);
+      return !hit;
+    });
+    if (!moved.length) return;
+    state.history.push({ id: uid(), closedAt: new Date().toISOString(), orders: moved });
+    save(); render();
+    toast(ids ? 'הפריט הועבר להיסטוריה' : 'ההזמנה הועברה להיסטוריה');
+  }
   function renderHistory(app) {
     app.appendChild(el('div', { class: 'bar' }, [el('h2', { text: 'היסטוריית הזמנות' })]));
     if (!state.history.length) {
-      app.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'עדיין אין היסטוריה. בדף ההזמנות לוחצים על "שמירה להיסטוריה והזמנה חדשה".' })]));
+      app.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'עדיין אין היסטוריה. לוחצים על "סופק" בדף ההזמנות.' })]));
       return;
     }
+    app.appendChild(sortBox(sortH, [['date', 'תאריך אספקה (חדש קודם)'], ['name', 'שם לקוח'], ['phone', 'טלפון לקוח']], function (v) { sortH = v; render(); }));
     var q = el('input', { type: 'search', placeholder: 'חיפוש לפי לקוח, קינוח או טלפון', style: 'width:100%;min-height:44px;font-size:16px;padding:0 12px;border:1px solid #D9C6BD;border-radius:8px;margin-bottom:12px;background:#fff' });
     var list = el('div');
     app.appendChild(q);
     app.appendChild(list);
+    function entries() {
+      var out = [];
+      state.history.forEach(function (b) {
+        var m = {};
+        b.orders.forEach(function (o) {
+          var k = keyOf(o);
+          if (!m[k]) { m[k] = { b: b, name: o.customer || '', phone: o.phone || '', orders: [] }; out.push(m[k]); }
+          m[k].orders.push(o);
+        });
+      });
+      out.sort(function (x, y) {
+        if (sortH === 'name') return cmpStr(x.name, y.name) || String(y.b.closedAt).localeCompare(String(x.b.closedAt));
+        if (sortH === 'phone') return cmpStr(x.phone, y.phone) || String(y.b.closedAt).localeCompare(String(x.b.closedAt));
+        return String(y.b.closedAt).localeCompare(String(x.b.closedAt)) || cmpStr(x.name, y.name);
+      });
+      return out;
+    }
     function draw() {
       var term = q.value.trim().toLowerCase();
       list.textContent = '';
       var shown = 0;
-      state.history.slice().reverse().forEach(function (b) {
-        var rows = b.orders.filter(function (o) {
+      entries().forEach(function (e) {
+        var rows = e.orders.filter(function (o) {
           if (!term) return true;
           return [o.customer, o.dessert, o.phone].join(' ').toLowerCase().indexOf(term) >= 0;
         });
         if (!rows.length) return;
         shown++;
         var sum = rows.reduce(function (a, o) { return a + orderTotal(o); }, 0);
-        var det = el('details', { class: 'card', style: 'margin-bottom:10px;padding:0' });
-        if (term) det.setAttribute('open', '');
-        det.appendChild(el('summary', { style: 'padding:14px 16px;cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-weight:500' },
-          [el('span', { text: fmtDate(b.closedAt) }), el('span', { text: rows.length + ' פריטים | ' + money(sum) })]));
-        var body = el('div', { style: 'padding:0 16px 12px' });
+        var card = el('div', { class: 'card grp' });
+        card.appendChild(el('div', { class: 'grp-h' }, [
+          el('div', null, [el('div', { class: 'nm', text: e.name || '(ללא שם)' }), el('div', { class: 'ph', text: e.phone })]),
+          el('div', { style: 'text-align:left' }, [el('div', { style: 'font-weight:500', text: 'סופק: ' + fmtDate(e.b.closedAt) }), el('div', { class: 'ph', text: rows.length + ' פריטים | ' + money(sum) })])
+        ]));
+        var body = el('div', { style: 'padding:0 14px 12px' });
         rows.forEach(function (o) {
           body.appendChild(el('div', { style: 'padding:8px 0;border-top:1px solid #EFE6E1' }, [
             el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:500' }, [
               el('span', { text: (o.dessert || '(ללא שם)') + ' x ' + num(o.qty) }),
               el('span', { text: money(orderTotal(o)) })]),
-            el('div', { style: 'font-size:13px;color:#6B5A5C', text: [o.customer, o.phone, o.date].filter(Boolean).join(' | ') })
+            el('div', { style: 'font-size:13px;color:#6B5A5C', text: o.date ? 'הוזמן: ' + o.date : '' })
           ]));
         });
         var acts = el('div', { class: 'acts', style: 'margin-top:8px' });
         var back = el('button', { class: 'btn sec', text: 'החזרה לרשימה הפעילה' });
         back.onclick = function () {
-          if (!confirm('להחזיר את ההזמנות האלה לרשימה הפעילה?')) return;
-          state.orders = state.orders.concat(b.orders);
-          state.history = state.history.filter(function (x) { return x.id !== b.id; });
+          if (!confirm('להחזיר את הפריטים האלה לרשימה הפעילה?')) return;
+          dropFromBatch(e, true);
           save(); tab = 'orders'; render();
         };
         var del = el('button', { class: 'btn sec', text: 'מחיקה', style: 'color:#A32D2D' });
         del.onclick = function () {
           if (!confirm('למחוק את הרשומה מההיסטוריה? אי אפשר לשחזר.')) return;
-          state.history = state.history.filter(function (x) { return x.id !== b.id; });
+          dropFromBatch(e, false);
           save(); render();
         };
         acts.appendChild(back); acts.appendChild(del);
         body.appendChild(acts);
-        det.appendChild(body);
-        list.appendChild(det);
+        card.appendChild(body);
+        list.appendChild(card);
       });
       if (!shown) list.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'לא נמצאו תוצאות.' })]));
     }
     q.oninput = draw;
     draw();
+  }
+  function dropFromBatch(e, toActive) {
+    var ids = {};
+    e.orders.forEach(function (o) { ids[o.id] = 1; });
+    e.b.orders = e.b.orders.filter(function (o) { return !ids[o.id]; });
+    if (!e.b.orders.length) state.history = state.history.filter(function (x) { return x.id !== e.b.id; });
+    if (toActive) state.orders = state.orders.concat(e.orders);
   }
 
   function fillLists() {
@@ -487,20 +542,49 @@ main{padding:14px 12px 96px}
     bar.appendChild(el('div', { class: 'acts' }, [exp, add]));
     app.appendChild(bar);
 
-    var card = el('div', { class: 'card' });
+    var wrap = el('div');
     if (!state.orders.length) {
-      card.appendChild(el('div', { class: 'empty', text: 'אין הזמנות עדיין. לחץ על "הוספת הזמנה".' }));
+      wrap.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'אין הזמנות עדיין. לחץ על "הוספת הזמנה".' })]));
     } else {
-      var tbl = el('table', { class: 'ord' });
-      var head = el('tr');
-      ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });
-      tbl.appendChild(el('thead', null, [head]));
-      var body = el('tbody');
-      state.orders.forEach(function (o) { body.appendChild(orderRow(o)); });
-      tbl.appendChild(body);
-      card.appendChild(tbl);
+      app.appendChild(sortBox(sortA, [['name', 'שם לקוח'], ['phone', 'טלפון לקוח'], ['date', 'תאריך הזמנה']], function (v) { sortA = v; render(); }));
+      var groups = [], gm = {};
+      state.orders.forEach(function (o) {
+        var k = keyOf(o);
+        if (!gm[k]) { gm[k] = { name: o.customer || '', phone: o.phone || '', orders: [], first: o.date || '' }; groups.push(gm[k]); }
+        gm[k].orders.push(o);
+        if (o.date && (!gm[k].first || o.date < gm[k].first)) gm[k].first = o.date;
+      });
+      groups.sort(function (x, y) {
+        var ex = !x.name && !x.phone, ey = !y.name && !y.phone;
+        if (ex !== ey) return ex ? -1 : 1;
+        if (sortA === 'phone') return cmpStr(x.phone, y.phone) || cmpStr(x.name, y.name);
+        if (sortA === 'date') return String(x.first).localeCompare(String(y.first)) || cmpStr(x.name, y.name);
+        return cmpStr(x.name, y.name) || cmpStr(x.phone, y.phone);
+      });
+      groups.forEach(function (g) {
+        var card = el('div', { class: 'card grp' });
+        var tot = g.orders.reduce(function (a, o) { return a + orderTotal(o); }, 0);
+        var hb = el('button', { class: 'btn ok', text: 'סופק', 'aria-label': 'סופק - כל ההזמנה של ' + (g.name || 'לקוח ללא שם') });
+        hb.onclick = function () {
+          if (!confirm('להעביר את כל ההזמנה של ' + (g.name || 'הלקוח') + ' להיסטוריה?')) return;
+          deliver(g.name, g.phone, null);
+        };
+        card.appendChild(el('div', { class: 'grp-h' }, [
+          el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone })]),
+          hb]));
+        var tbl = el('table', { class: 'ord' });
+        var head = el('tr');
+        ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });
+        tbl.appendChild(el('thead', null, [head]));
+        var body = el('tbody');
+        g.orders.forEach(function (o) { body.appendChild(orderRow(o, g)); });
+        tbl.appendChild(body);
+        card.appendChild(tbl);
+        card.appendChild(el('div', { class: 'grp-f' }, [el('span', { text: 'סה"כ ללקוח' }), el('span', { text: money(tot) })]));
+        wrap.appendChild(card);
+      });
     }
-    app.appendChild(card);
+    app.appendChild(wrap);
     app.appendChild(el('div', { id: 'sumbox' }));
 
     var ar = el('button', { class: 'btn', text: 'שמירה להיסטוריה והזמנה חדשה' });
@@ -525,11 +609,15 @@ main{padding:14px 12px 96px}
     rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); };
     app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, wa, rf]));
 
-    app.appendChild(el('div', { class: 'note', text: 'שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
+    app.appendChild(el('div', { class: 'note', text: 'ההזמנות מקובצות לפי לקוח (שם וטלפון). סופק בכותרת מעביר את כל ההזמנה להיסטוריה, וסופק ליד קינוח מעביר רק אותו. שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
     updateSummary();
   }
 
-  function orderRow(o) {
+  function regroup(o) {
+    setTimeout(function () { if (tab === 'orders' && !isEditing()) render(); }, 0);
+  }
+
+  function orderRow(o, g) {
     var tr = el('tr', { class: o.source === 'customer' ? 'cust' : '' });
     var dess = el('input', { list: 'dl', placeholder: 'בחר קינוח', value: o.dessert, autocomplete: 'off' });
     dess.onfocus = function () { dess.select(); };
@@ -573,12 +661,12 @@ main{padding:14px 12px 96px}
       var c = state.customers.filter(function (x) { return x.name === o.customer; })[0];
       if (c && c.phone && !o.phone) { o.phone = c.phone; phone.value = c.phone; }
       upsertCustomer(o.customer, o.phone);
-      save(); fillLists();
+      save(); fillLists(); regroup(o);
     };
     phone.onchange = function () {
       o.phone = phone.value.trim();
       upsertCustomer(o.customer, o.phone);
-      save();
+      save(); regroup(o);
     };
     var date = el('input', { type: 'date', value: o.date });
     date.onchange = function () { o.date = date.value; save(); };
@@ -595,7 +683,9 @@ main{padding:14px 12px 96px}
     tr.appendChild(cell('שם הלקוח', cust));
     tr.appendChild(cell('תאריך הזמנה', date));
     tr.appendChild(cell('טלפון', phone));
-    tr.appendChild(cell('', del));
+    var dv = el('button', { class: 'btn okl', text: 'סופק', 'aria-label': 'סופק - ' + (o.dessert || 'פריט') });
+    dv.onclick = function () { deliver(o.customer || '', o.phone || '', [o.id]); };
+    tr.appendChild(cell('', el('div', { class: 'rowacts' }, [dv, del])));
     return tr;
   }
 
