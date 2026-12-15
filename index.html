@@ -309,6 +309,20 @@ main{padding:14px 12px 96px}
     var base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, '');
     return base + 'order.html?api=' + encodeURIComponent(cfg.url);
   }
+  function waPhone(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('972') === 0) return d;
+    if (d.charAt(0) === '0') return '972' + d.slice(1);
+    return d;
+  }
+  function sendWhatsapp(name, phone) {
+    if (!remote()) { toast('קודם מתחברים לשרת'); return; }
+    var msg = (name ? 'שלום ' + name + ', ' : 'שלום, ') + 'אפשר להזמין קינוחים בקישור הבא:\n' + customerLink();
+    var p = waPhone(phone);
+    var url = 'https://wa.me/' + p + '?text=' + encodeURIComponent(msg);
+    window.open(url, '_blank', 'noopener');
+  }
   function copyLink() {
     if (!remote()) { toast('קודם מתחברים לשרת'); return; }
     var link = customerLink();
@@ -505,9 +519,11 @@ main{padding:14px 12px 96px}
     cn.onclick = configure;
     var lk = el('button', { class: 'btn sec', text: 'העתקת קישור ללקוח' });
     lk.onclick = copyLink;
+    var wa = el('button', { class: 'btn sec', text: 'שליחה בוואטסאפ' });
+    wa.onclick = function () { sendWhatsapp('', ''); };
     var rf = el('button', { class: 'btn sec', text: 'רענון' });
     rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); };
-    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, rf]));
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, wa, rf]));
 
     app.appendChild(el('div', { class: 'note', text: 'שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
     updateSummary();
@@ -652,7 +668,7 @@ main{padding:14px 12px 96px}
       card.appendChild(el('div', { class: 'empty', text: 'הלקוחות יופיעו כאן אחרי שתקליד אותם בדף ההזמנות או שלקוח יזמין דרך הקישור.' }));
     } else {
       var tbl = el('table');
-      tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'אימייל' }), el('th', { text: 'הזמנות' }), el('th', { text: '' })])]));
+      tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'אימייל' }), el('th', { text: 'הזמנות' }), el('th', { text: '' }), el('th', { text: '' })])]));
       var body = el('tbody');
       state.customers.forEach(function (c) {
         var count = state.orders.filter(function (o) { return o.customer === c.name; }).length;
@@ -678,7 +694,12 @@ main{padding:14px 12px 96px}
           state.customers = state.customers.filter(function (x) { return x !== c; });
           save(); render();
         };
-        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', null, [email]), el('td', { text: String(count) }), el('td', null, [del])]));
+        var wab = el('button', { class: 'del', 'aria-label': 'שליחת קישור בוואטסאפ', text: 'WA', style: 'color:#1F7A3A;font-size:14px;font-weight:700' });
+        wab.onclick = function () {
+          if (!waPhone(c.phone)) { toast('אין טלפון ללקוח'); return; }
+          sendWhatsapp(c.name, c.phone);
+        };
+        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', null, [email]), el('td', { text: String(count) }), el('td', null, [wab]), el('td', null, [del])]));
       });
       tbl.appendChild(body);
       card.appendChild(tbl);
