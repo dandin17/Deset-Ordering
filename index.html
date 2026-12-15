@@ -12,6 +12,8 @@
 body{margin:0;overflow-x:hidden;-webkit-text-size-adjust:100%;background:#FBF7F4;color:#2B1E20;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px}
 header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px;background:#fff;border-bottom:1px solid #E3D3CB;position:sticky;top:0;z-index:5}
 h1{margin:0;font-size:21px;color:#7A2336}
+.st{font-size:12px;color:#6B5A5C;margin-top:2px}
+.st.err{color:#A32D2D}
 nav{display:flex;gap:8px}
 button,input,select{font:inherit;color:inherit}
 nav button{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid #D9C6BD;background:#fff;color:#4A2A2F;font-weight:500;cursor:pointer}
@@ -20,6 +22,7 @@ main{padding:24px;max-width:1100px;margin:0 auto}
 .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
 .bar h2{margin:0;font-size:19px;font-weight:500}
 .btn{min-height:44px;padding:0 18px;border:0;border-radius:8px;background:#7A2336;color:#fff;font-weight:500;cursor:pointer}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
 .btn.sec{background:#fff;color:#7A2336;border:1px solid #D9C6BD}
 .card{background:#fff;border:1px solid #E3D3CB;border-radius:12px;overflow-x:auto}
 table{border-collapse:collapse;width:100%}
@@ -28,6 +31,7 @@ td{padding:8px 10px;border-bottom:1px solid #EFE6E1;vertical-align:middle}
 td input,td select{width:100%;min-width:0;min-height:44px;font-size:16px;padding:0 10px;border:1px solid #D9C6BD;border-radius:8px;background:#fff}
 td input[type=number]{min-width:70px}
 td.tot{font-weight:700;white-space:nowrap}
+tr.cust td{background:#FFF8EC}
 .del{min-height:44px;min-width:44px;border:1px solid #D9C6BD;background:#fff;border-radius:8px;color:#A32D2D;cursor:pointer;font-size:18px}
 .sum{margin-top:14px;background:#4A2A2F;color:#fff;border-radius:12px;padding:16px 22px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
 .sum .items{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
@@ -40,11 +44,12 @@ td.tot{font-weight:700;white-space:nowrap}
 header{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
 h1{font-size:19px}
 nav{position:fixed;bottom:0;left:0;right:0;width:auto;gap:0;background:#fff;border-top:1px solid #E3D3CB;padding:6px 8px max(6px,env(safe-area-inset-bottom));z-index:8}
-nav button{flex:1 1 0;min-height:48px;padding:0 4px;font-size:15px;border:0;background:transparent;border-radius:10px}
+nav button{flex:1 1 0;min-height:48px;padding:0 2px;font-size:14px;border:0;background:transparent;border-radius:10px}
 nav button.on{background:#7A2336;color:#fff}
 main{padding:14px 12px 96px}
 #toast{bottom:84px;max-width:90%;text-align:center}
-.bar .btn{width:100%}
+.bar .acts{width:100%}.bar .acts .btn{flex:1 1 0}
+.acts .btn{flex:1 1 0}
 .card{overflow:visible;border-radius:12px}
 .ord thead{display:none}
 .ord,.ord tbody,.ord tr,.ord td{display:block;width:100%}
@@ -66,7 +71,7 @@ main{padding:14px 12px 96px}
 </head>
 <body>
 <header>
-<h1>ניהול הזמנות קינוחים</h1>
+<div><h1>ניהול הזמנות קינוחים</h1><div class="st" id="st"></div></div>
 <nav id="nav"></nav>
 </header>
 <main id="app"></main>
@@ -76,26 +81,43 @@ main{padding:14px 12px 96px}
 <script>
 (function () {
   var KEY = 'dessert-orders-v1';
+  var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
+  var cfg = loadCfg();
   var state = load();
   var tab = 'orders';
+  var snap = { rows: {}, desserts: null, customers: null };
+  var syncing = false, again = false;
+
+  function loadCfg() {
+    try { return JSON.parse(localStorage.getItem(CFGKEY)) || {}; } catch (e) { return {}; }
+  }
+  function saveCfg() {
+    try { localStorage.setItem(CFGKEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+  function remote() { return !!(cfg.url && cfg.key); }
 
   function load() {
     try {
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var s = JSON.parse(raw);
-        if (s && s.desserts && s.orders && s.customers) return s;
+        if (s && s.desserts && s.orders && s.customers) { s.history = Array.isArray(s.history) ? s.history : []; return s; }
       }
     } catch (e) {}
     return {
       desserts: DEFAULT_DESSERTS.map(function (n) { return { name: n, price: 0 }; }),
       orders: [],
-      customers: []
+      customers: [],
+      history: []
     };
   }
-  function save() {
+  function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function save() {
+    persist();
+    if (remote()) push(false);
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function today() {
@@ -120,7 +142,7 @@ main{padding:14px 12px 96px}
     var t = document.getElementById('toast');
     t.textContent = msg; t.className = 'on';
     clearTimeout(toastT);
-    toastT = setTimeout(function () { t.className = ''; }, 2200);
+    toastT = setTimeout(function () { t.className = ''; }, 2400);
   }
   function findDessert(n) { return state.desserts.filter(function (d) { return d.name === n; })[0]; }
   function upsertCustomer(name, phone) {
@@ -128,12 +150,294 @@ main{padding:14px 12px 96px}
     if (!name) return;
     var c = state.customers.filter(function (x) { return x.name === name; })[0];
     if (c) { if (phone) c.phone = phone; }
-    else state.customers.push({ name: name, phone: phone || '' });
+    else state.customers.push({ name: name, phone: phone || '', email: '' });
   }
   function renameDessert(oldN, newN) {
     var d = findDessert(oldN);
     if (d) d.name = newN;
     state.orders.forEach(function (o) { if (o.dessert === oldN) o.dessert = newN; });
+  }
+
+  /* ---------- server sync (Google Apps Script) ---------- */
+  function api(body) {
+    return fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+  function setStatus(s, msg) {
+    var e = document.getElementById('st');
+    if (!e) return;
+    var map = { local: 'מצב מקומי (ללא שרת)', syncing: 'מסנכרן...', ok: 'מחובר לשרת', error: 'שגיאת סנכרון' };
+    e.textContent = map[s] + (msg ? ': ' + msg : '');
+    e.className = 'st' + (s === 'error' ? ' err' : '');
+  }
+  function normRow(o, batch, closedAt) {
+    return { id: o.id, ref: o.ref || o.id, dessert: o.dessert || '', qty: num(o.qty), price: num(o.price),
+      customer: o.customer || '', date: o.date || '', phone: o.phone || '', email: o.email || '',
+      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '' };
+  }
+  function sigRow(r) {
+    return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt]);
+  }
+  function dList(list) { return list.map(function (d) { return { name: d.name, price: num(d.price) }; }); }
+  function cList(list) { return list.map(function (c) { return { name: c.name || '', phone: c.phone || '', email: c.email || '' }; }); }
+  function allRows() {
+    var rows = [];
+    state.orders.forEach(function (o) { rows.push(normRow(o, '', '')); });
+    state.history.forEach(function (b) { b.orders.forEach(function (o) { rows.push(normRow(o, b.id, b.closedAt)); }); });
+    return rows;
+  }
+  function makeSnap(st) {
+    var rows = {};
+    (st.orders || []).forEach(function (r) { rows[r.id] = sigRow(normRow(r, r.batch, r.closedAt)); });
+    return { rows: rows, desserts: JSON.stringify(dList(st.desserts || [])), customers: JSON.stringify(cList(st.customers || [])) };
+  }
+  function computeOps() {
+    var rows = allRows(), ids = {}, ops = {}, any = false, up = [];
+    rows.forEach(function (r) {
+      ids[r.id] = 1;
+      if (snap.rows[r.id] !== sigRow(r)) up.push(r);
+    });
+    var rm = Object.keys(snap.rows).filter(function (id) { return !ids[id]; });
+    if (up.length) { ops.upsert = up; any = true; }
+    if (rm.length) { ops.remove = rm; any = true; }
+    if (JSON.stringify(dList(state.desserts)) !== snap.desserts) { ops.desserts = dList(state.desserts); any = true; }
+    if (JSON.stringify(cList(state.customers)) !== snap.customers) { ops.customers = cList(state.customers); any = true; }
+    return any ? ops : null;
+  }
+  function fromServer(st) {
+    var active = [], groups = {}, hist = [];
+    (st.orders || []).forEach(function (r) {
+      if (!r.batch) active.push(r);
+      else {
+        if (!groups[r.batch]) { groups[r.batch] = { id: r.batch, closedAt: r.closedAt, orders: [] }; hist.push(groups[r.batch]); }
+        groups[r.batch].orders.push(r);
+      }
+    });
+    hist.sort(function (a, b) { return String(a.closedAt).localeCompare(String(b.closedAt)); });
+    return { desserts: dList(st.desserts || []), orders: active, customers: cList(st.customers || []), history: hist };
+  }
+  function mergeNew(st, oldRows) {
+    var have = {};
+    allRows().forEach(function (r) { have[r.id] = 1; });
+    (st.orders || []).forEach(function (r) {
+      if (oldRows[r.id] || have[r.id]) return;
+      if (!r.batch) state.orders.push(r);
+      else {
+        var g = state.history.filter(function (b) { return b.id === r.batch; })[0];
+        if (!g) { g = { id: r.batch, closedAt: r.closedAt, orders: [] }; state.history.push(g); }
+        g.orders.push(r);
+      }
+    });
+  }
+  function isEditing() {
+    var a = document.activeElement;
+    return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+  }
+  function applyServer(st, sentOps) {
+    var before = JSON.stringify(state);
+    var unchanged = JSON.stringify(computeOps() || null) === JSON.stringify(sentOps || null);
+    var oldRows = snap.rows;
+    snap = makeSnap(st);
+    if (unchanged) state = fromServer(st);
+    else mergeNew(st, oldRows);
+    persist();
+    if (JSON.stringify(state) !== before && !isEditing()) render();
+  }
+  function push(force) {
+    if (!remote()) return;
+    if (syncing) { again = true; return; }
+    var ops = computeOps();
+    if (!ops && !force) return;
+    syncing = true; setStatus('syncing');
+    var body = { action: 'sync', key: cfg.key };
+    if (ops) Object.keys(ops).forEach(function (k) { body[k] = ops[k]; });
+    api(body).then(function (res) {
+      syncing = false;
+      if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      applyServer(res.state, ops);
+      setStatus('ok');
+      if (again) { again = false; push(false); }
+    }).catch(function (e) {
+      syncing = false; again = false;
+      setStatus('error', e && e.message === 'unauthorized' ? 'מפתח ניהול שגוי' : (e && e.message) || '');
+    });
+  }
+  function start() {
+    if (!remote()) { setStatus('local'); render(); return; }
+    setStatus('syncing'); render();
+    syncing = true;
+    api({ action: 'sync', key: cfg.key }).then(function (res) {
+      syncing = false;
+      if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      var st = res.state;
+      if (!cfg.init) {
+        var serverHas = st.orders.length || st.customers.length || st.desserts.some(function (d) { return d.price > 0; });
+        if (serverHas) {
+          try { localStorage.setItem(KEY + '-local-backup', JSON.stringify(state)); } catch (e) {}
+          snap = makeSnap(st);
+          state = fromServer(st);
+        } else {
+          snap = { rows: {}, desserts: null, customers: null };
+        }
+        cfg.init = true; saveCfg(); persist();
+        render();
+      } else {
+        applyServer(st, null);
+      }
+      setStatus('ok');
+      push(false);
+    }).catch(function (e) {
+      syncing = false;
+      setStatus('error', e && e.message === 'unauthorized' ? 'מפתח ניהול שגוי' : (e && e.message) || '');
+    });
+  }
+  function configure() {
+    var u = prompt('כתובת ה-Web App של Apps Script (נגמרת ב-/exec). להשאיר ריק לניתוק מהשרת:', cfg.url || '');
+    if (u === null) return;
+    u = u.trim();
+    if (!u) { cfg = {}; saveCfg(); setStatus('local'); toast('מצב מקומי'); render(); return; }
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { toast('כתובת לא תקינה'); return; }
+    var k = prompt('מפתח הניהול (ADMIN_KEY) שהגדרת בקוד:', cfg.key || '');
+    if (k === null) return;
+    k = k.trim();
+    if (!k) { toast('חסר מפתח'); return; }
+    snap = { rows: {}, desserts: null, customers: null };
+    cfg = { url: u, key: k, init: false };
+    saveCfg(); start();
+  }
+  function customerLink() {
+    var base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, '');
+    return base + 'order.html?api=' + encodeURIComponent(cfg.url);
+  }
+  function copyLink() {
+    if (!remote()) { toast('קודם מתחברים לשרת'); return; }
+    var link = customerLink();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(function () { toast('הקישור הועתק'); }, function () { prompt('העתק את הקישור:', link); });
+    } else prompt('העתק את הקישור:', link);
+  }
+
+  /* ---------- export / backup ---------- */
+  function download(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+  }
+  function csvCell(v) {
+    var t = String(v == null ? '' : v);
+    if (/^[=+\-@]/.test(t) && isNaN(Number(t))) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  }
+  function exportCsv() {
+    if (!state.orders.length) { toast('אין הזמנות לייצוא'); return; }
+    var rows = [['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון']];
+    var map = {}, order = [], grand = 0;
+    state.orders.forEach(function (o) {
+      var t = num(o.qty) * num(o.price);
+      rows.push([o.dessert, num(o.qty), num(o.price), t, o.customer, o.date, o.phone]);
+      var n = o.dessert || '(ללא שם)';
+      if (!map[n]) { map[n] = { qty: 0, sum: 0 }; order.push(n); }
+      map[n].qty += num(o.qty); map[n].sum += t; grand += t;
+    });
+    rows.push([]);
+    rows.push(['סה"כ לפי קינוח', 'כמות', '', 'סכום']);
+    order.forEach(function (n) { rows.push([n, map[n].qty, '', map[n].sum]); });
+    rows.push(['עלות כוללת', '', '', grand]);
+    var csv = '﻿' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+    download('orders-' + today() + '.csv', csv, 'text/csv;charset=utf-8');
+    toast('הקובץ יוצא');
+  }
+  function exportBackup() {
+    download('desserts-backup-' + today() + '.json', JSON.stringify(state), 'application/json');
+    toast('הגיבוי נשמר');
+  }
+  function importBackup(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var d = JSON.parse(r.result);
+        if (!d || !Array.isArray(d.desserts) || !Array.isArray(d.orders) || !Array.isArray(d.customers)) throw new Error('bad');
+        if (!confirm('השחזור יחליף את כל הנתונים הנוכחיים. להמשיך?')) return;
+        d.history = Array.isArray(d.history) ? d.history : [];
+        state = d; save(); render(); toast('הנתונים שוחזרו');
+      } catch (e) { toast('הקובץ לא תקין'); }
+    };
+    r.readAsText(file);
+  }
+
+  /* ---------- history ---------- */
+  function orderTotal(o) { return num(o.qty) * num(o.price); }
+  function archiveOrders() {
+    if (!state.orders.length) { toast('אין הזמנות לשמירה'); return; }
+    if (!confirm('לשמור ' + state.orders.length + ' הזמנות להיסטוריה ולהתחיל רשימה חדשה?')) return;
+    state.history.push({ id: uid(), closedAt: new Date().toISOString(), orders: state.orders });
+    state.orders = [];
+    save(); render(); toast('נשמר בהיסטוריה');
+  }
+  function fmtDate(iso) {
+    try { return new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { return iso; }
+  }
+  function renderHistory(app) {
+    app.appendChild(el('div', { class: 'bar' }, [el('h2', { text: 'היסטוריית הזמנות' })]));
+    if (!state.history.length) {
+      app.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'עדיין אין היסטוריה. בדף ההזמנות לוחצים על "שמירה להיסטוריה והזמנה חדשה".' })]));
+      return;
+    }
+    var q = el('input', { type: 'search', placeholder: 'חיפוש לפי לקוח, קינוח או טלפון', style: 'width:100%;min-height:44px;font-size:16px;padding:0 12px;border:1px solid #D9C6BD;border-radius:8px;margin-bottom:12px;background:#fff' });
+    var list = el('div');
+    app.appendChild(q);
+    app.appendChild(list);
+    function draw() {
+      var term = q.value.trim().toLowerCase();
+      list.textContent = '';
+      var shown = 0;
+      state.history.slice().reverse().forEach(function (b) {
+        var rows = b.orders.filter(function (o) {
+          if (!term) return true;
+          return [o.customer, o.dessert, o.phone].join(' ').toLowerCase().indexOf(term) >= 0;
+        });
+        if (!rows.length) return;
+        shown++;
+        var sum = rows.reduce(function (a, o) { return a + orderTotal(o); }, 0);
+        var det = el('details', { class: 'card', style: 'margin-bottom:10px;padding:0' });
+        if (term) det.setAttribute('open', '');
+        det.appendChild(el('summary', { style: 'padding:14px 16px;cursor:pointer;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-weight:500' },
+          [el('span', { text: fmtDate(b.closedAt) }), el('span', { text: rows.length + ' פריטים | ' + money(sum) })]));
+        var body = el('div', { style: 'padding:0 16px 12px' });
+        rows.forEach(function (o) {
+          body.appendChild(el('div', { style: 'padding:8px 0;border-top:1px solid #EFE6E1' }, [
+            el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:500' }, [
+              el('span', { text: (o.dessert || '(ללא שם)') + ' x ' + num(o.qty) }),
+              el('span', { text: money(orderTotal(o)) })]),
+            el('div', { style: 'font-size:13px;color:#6B5A5C', text: [o.customer, o.phone, o.date].filter(Boolean).join(' | ') })
+          ]));
+        });
+        var acts = el('div', { class: 'acts', style: 'margin-top:8px' });
+        var back = el('button', { class: 'btn sec', text: 'החזרה לרשימה הפעילה' });
+        back.onclick = function () {
+          if (!confirm('להחזיר את ההזמנות האלה לרשימה הפעילה?')) return;
+          state.orders = state.orders.concat(b.orders);
+          state.history = state.history.filter(function (x) { return x.id !== b.id; });
+          save(); tab = 'orders'; render();
+        };
+        var del = el('button', { class: 'btn sec', text: 'מחיקה', style: 'color:#A32D2D' });
+        del.onclick = function () {
+          if (!confirm('למחוק את הרשומה מההיסטוריה? אי אפשר לשחזר.')) return;
+          state.history = state.history.filter(function (x) { return x.id !== b.id; });
+          save(); render();
+        };
+        acts.appendChild(back); acts.appendChild(del);
+        body.appendChild(acts);
+        det.appendChild(body);
+        list.appendChild(det);
+      });
+      if (!shown) list.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'לא נמצאו תוצאות.' })]));
+    }
+    q.oninput = draw;
+    draw();
   }
 
   function fillLists() {
@@ -145,7 +449,7 @@ main{padding:14px 12px 96px}
 
   function renderNav() {
     var nav = document.getElementById('nav'); nav.textContent = '';
-    [['orders', 'הזמנות'], ['desserts', 'רשימת קינוחים'], ['customers', 'לקוחות']].forEach(function (t) {
+    [['orders', 'הזמנות'], ['history', 'היסטוריה'], ['desserts', 'קינוחים'], ['customers', 'לקוחות']].forEach(function (t) {
       var b = el('button', { text: t[1], class: tab === t[0] ? 'on' : '' });
       b.onclick = function () { tab = t[0]; render(); };
       nav.appendChild(b);
@@ -160,10 +464,13 @@ main{padding:14px 12px 96px}
     var bar = el('div', { class: 'bar' }, [el('h2', { text: 'הזמנות' })]);
     var add = el('button', { class: 'btn', text: 'הוספת הזמנה +' });
     add.onclick = function () {
-      state.orders.push({ id: uid(), dessert: '', qty: 1, price: 0, customer: '', date: today(), phone: '' });
+      var id = uid();
+      state.orders.push({ id: id, ref: id, dessert: '', qty: 1, price: 0, customer: '', date: today(), phone: '', email: '', source: 'owner', created: new Date().toISOString() });
       save(); render();
     };
-    bar.appendChild(add);
+    var exp = el('button', { class: 'btn sec', text: 'ייצוא לאקסל' });
+    exp.onclick = exportCsv;
+    bar.appendChild(el('div', { class: 'acts' }, [exp, add]));
     app.appendChild(bar);
 
     var card = el('div', { class: 'card' });
@@ -181,12 +488,33 @@ main{padding:14px 12px 96px}
     }
     app.appendChild(card);
     app.appendChild(el('div', { id: 'sumbox' }));
-    app.appendChild(el('div', { class: 'note', text: 'שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
+
+    var ar = el('button', { class: 'btn', text: 'שמירה להיסטוריה והזמנה חדשה' });
+    ar.onclick = archiveOrders;
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:14px' }, [ar]));
+
+    var bk = el('button', { class: 'btn sec', text: 'גיבוי' });
+    bk.onclick = exportBackup;
+    var rs = el('button', { class: 'btn sec', text: 'שחזור מגיבוי' });
+    var fi = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
+    fi.onchange = function () { if (fi.files[0]) importBackup(fi.files[0]); fi.value = ''; };
+    rs.onclick = function () { fi.click(); };
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [bk, rs, fi]));
+
+    var cn = el('button', { class: 'btn sec', text: 'חיבור לשרת' });
+    cn.onclick = configure;
+    var lk = el('button', { class: 'btn sec', text: 'העתקת קישור ללקוח' });
+    lk.onclick = copyLink;
+    var rf = el('button', { class: 'btn sec', text: 'רענון' });
+    rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); };
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, rf]));
+
+    app.appendChild(el('div', { class: 'note', text: 'שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
     updateSummary();
   }
 
   function orderRow(o) {
-    var tr = el('tr');
+    var tr = el('tr', { class: o.source === 'customer' ? 'cust' : '' });
     var dess = el('input', { list: 'dl', placeholder: 'בחר קינוח', value: o.dessert, autocomplete: 'off' });
     dess.onfocus = function () { dess.select(); };
     dess.onchange = function () {
@@ -291,7 +619,7 @@ main{padding:14px 12px 96px}
     bar.appendChild(add);
     app.appendChild(bar);
     var tbl = el('table');
-    tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הקינוח' }), el('th', { text: 'מחיר ברירת מחדל' }), el('th', { text: '' })])]));
+    tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הקינוח' }), el('th', { text: 'מחיר' }), el('th', { text: '' })])]));
     var body = el('tbody');
     state.desserts.forEach(function (d) {
       var name = el('input', { value: d.name });
@@ -314,17 +642,17 @@ main{padding:14px 12px 96px}
     });
     tbl.appendChild(body);
     app.appendChild(el('div', { class: 'card' }, [tbl]));
-    app.appendChild(el('div', { class: 'note', text: 'הרשימה הזו מזינה את בחירת הקינוח בדף ההזמנות.' }));
+    app.appendChild(el('div', { class: 'note', text: 'המחיר כאן הוא המחיר הקבוע שהלקוח רואה בדף ההזמנה. קינוח עם מחיר 0 לא מוצג ללקוחות.' }));
   }
 
   function renderCustomers(app) {
     app.appendChild(el('div', { class: 'bar' }, [el('h2', { text: 'לקוחות' })]));
     var card = el('div', { class: 'card' });
     if (!state.customers.length) {
-      card.appendChild(el('div', { class: 'empty', text: 'הלקוחות יופיעו כאן אחרי שתקליד אותם בדף ההזמנות.' }));
+      card.appendChild(el('div', { class: 'empty', text: 'הלקוחות יופיעו כאן אחרי שתקליד אותם בדף ההזמנות או שלקוח יזמין דרך הקישור.' }));
     } else {
       var tbl = el('table');
-      tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'הזמנות' }), el('th', { text: '' })])]));
+      tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'אימייל' }), el('th', { text: 'הזמנות' }), el('th', { text: '' })])]));
       var body = el('tbody');
       state.customers.forEach(function (c) {
         var count = state.orders.filter(function (o) { return o.customer === c.name; }).length;
@@ -341,6 +669,8 @@ main{padding:14px 12px 96px}
           state.orders.forEach(function (o) { if (o.customer === c.name) o.phone = c.phone; });
           save();
         };
+        var email = el('input', { type: 'email', inputmode: 'email', value: c.email || '' });
+        email.onchange = function () { c.email = email.value.trim(); save(); };
         var del = el('button', { class: 'del', 'aria-label': 'מחיקת לקוח', text: '×' });
         del.onclick = function () {
           if (count) { toast('אי אפשר למחוק לקוח שיש לו הזמנות'); return; }
@@ -348,7 +678,7 @@ main{padding:14px 12px 96px}
           state.customers = state.customers.filter(function (x) { return x !== c; });
           save(); render();
         };
-        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', { text: String(count) }), el('td', null, [del])]));
+        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', null, [email]), el('td', { text: String(count) }), el('td', null, [del])]));
       });
       tbl.appendChild(body);
       card.appendChild(tbl);
@@ -360,10 +690,14 @@ main{padding:14px 12px 96px}
     renderNav(); fillLists();
     var app = document.getElementById('app'); app.textContent = '';
     if (tab === 'orders') renderOrders(app);
+    else if (tab === 'history') renderHistory(app);
     else if (tab === 'desserts') renderDesserts(app);
     else renderCustomers(app);
   }
-  render();
+
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && remote() && !isEditing()) push(true); });
+  setInterval(function () { if (remote() && !document.hidden && !isEditing()) push(true); }, 45000);
+  start();
 })();
 </script>
 </body>
