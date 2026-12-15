@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="הזמנות קינוחים">
+<meta name="theme-color" content="#7A2336">
+<title>ניהול הזמנות קינוחים</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow-x:hidden;-webkit-text-size-adjust:100%;background:#FBF7F4;color:#2B1E20;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px;background:#fff;border-bottom:1px solid #E3D3CB;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:21px;color:#7A2336}
+nav{display:flex;gap:8px}
+button,input,select{font:inherit;color:inherit}
+nav button{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid #D9C6BD;background:#fff;color:#4A2A2F;font-weight:500;cursor:pointer}
+nav button.on{background:#7A2336;border-color:#7A2336;color:#fff}
+main{padding:24px;max-width:1100px;margin:0 auto}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.bar h2{margin:0;font-size:19px;font-weight:500}
+.btn{min-height:44px;padding:0 18px;border:0;border-radius:8px;background:#7A2336;color:#fff;font-weight:500;cursor:pointer}
+.btn.sec{background:#fff;color:#7A2336;border:1px solid #D9C6BD}
+.card{background:#fff;border:1px solid #E3D3CB;border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{background:#F3E9E4;color:#4A2A2F;font-size:14px;text-align:right;padding:10px 12px;border-bottom:1px solid #E3D3CB;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #EFE6E1;vertical-align:middle}
+td input,td select{width:100%;min-width:0;min-height:44px;font-size:16px;padding:0 10px;border:1px solid #D9C6BD;border-radius:8px;background:#fff}
+td input[type=number]{min-width:70px}
+td.tot{font-weight:700;white-space:nowrap}
+.del{min-height:44px;min-width:44px;border:1px solid #D9C6BD;background:#fff;border-radius:8px;color:#A32D2D;cursor:pointer;font-size:18px}
+.sum{margin-top:14px;background:#4A2A2F;color:#fff;border-radius:12px;padding:16px 22px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.sum .items{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.sum .grand{background:#fff;color:#7A2336;border-radius:8px;padding:8px 18px;font-size:19px;font-weight:700}
+.note{margin-top:12px;font-size:13px;color:#6B5A5C}
+.empty{padding:28px;text-align:center;color:#6B5A5C}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2B1E20;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
+#toast.on{opacity:1}
+@media (max-width:700px){
+header{padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top))}
+h1{font-size:19px}
+nav{position:fixed;bottom:0;left:0;right:0;width:auto;gap:0;background:#fff;border-top:1px solid #E3D3CB;padding:6px 8px max(6px,env(safe-area-inset-bottom));z-index:8}
+nav button{flex:1 1 0;min-height:48px;padding:0 4px;font-size:15px;border:0;background:transparent;border-radius:10px}
+nav button.on{background:#7A2336;color:#fff}
+main{padding:14px 12px 96px}
+#toast{bottom:84px;max-width:90%;text-align:center}
+.bar .btn{width:100%}
+.card{overflow:visible;border-radius:12px}
+.ord thead{display:none}
+.ord,.ord tbody,.ord tr,.ord td{display:block;width:100%}
+.ord tr{padding:10px 14px;border-bottom:10px solid #FBF7F4}
+.ord tr:last-child{border-bottom:0}
+.ord td{display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;padding:5px 0}
+.ord td:before{content:attr(data-label);color:#6B5A5C;font-size:13px;flex:0 0 80px}
+.ord td input,.ord td select{flex:1}
+.ord td.tot{font-size:17px;padding:8px 0}
+.ord td:last-child{justify-content:flex-end}
+.ord td:last-child:before{display:none}
+.card table:not(.ord) td,.card table:not(.ord) th{padding:8px 6px}
+.card table:not(.ord) th{font-size:13px}
+.sum{padding:14px 16px;position:sticky;bottom:72px}
+.sum .items{flex-direction:column;align-items:flex-start;gap:6px}
+.sum .grand{width:100%;text-align:center}
+}
+</style>
+</head>
+<body>
+<header>
+<h1>ניהול הזמנות קינוחים</h1>
+<nav id="nav"></nav>
+</header>
+<main id="app"></main>
+<datalist id="dl"></datalist>
+<datalist id="cl"></datalist>
+<div id="toast"></div>
+<script>
+(function () {
+  var KEY = 'dessert-orders-v1';
+  var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
+  var state = load();
+  var tab = 'orders';
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s && s.desserts && s.orders && s.customers) return s;
+      }
+    } catch (e) {}
+    return {
+      desserts: DEFAULT_DESSERTS.map(function (n) { return { name: n, price: 0 }; }),
+      orders: [],
+      customers: []
+    };
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+  }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function today() {
+    var d = new Date();
+    var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function money(n) { return (Math.round(n * 100) / 100).toLocaleString('he-IL') + ' ₪'; }
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'text') e.textContent = attrs[k];
+      else if (k === 'class') e.className = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+    return e;
+  }
+  var toastT;
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.className = 'on';
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { t.className = ''; }, 2200);
+  }
+  function findDessert(n) { return state.desserts.filter(function (d) { return d.name === n; })[0]; }
+  function upsertCustomer(name, phone) {
+    name = (name || '').trim();
+    if (!name) return;
+    var c = state.customers.filter(function (x) { return x.name === name; })[0];
+    if (c) { if (phone) c.phone = phone; }
+    else state.customers.push({ name: name, phone: phone || '' });
+  }
+  function renameDessert(oldN, newN) {
+    var d = findDessert(oldN);
+    if (d) d.name = newN;
+    state.orders.forEach(function (o) { if (o.dessert === oldN) o.dessert = newN; });
+  }
+
+  function fillLists() {
+    var dl = document.getElementById('dl'); dl.textContent = '';
+    state.desserts.forEach(function (d) { dl.appendChild(el('option', { value: d.name })); });
+    var cl = document.getElementById('cl'); cl.textContent = '';
+    state.customers.forEach(function (c) { cl.appendChild(el('option', { value: c.name })); });
+  }
+
+  function renderNav() {
+    var nav = document.getElementById('nav'); nav.textContent = '';
+    [['orders', 'הזמנות'], ['desserts', 'רשימת קינוחים'], ['customers', 'לקוחות']].forEach(function (t) {
+      var b = el('button', { text: t[1], class: tab === t[0] ? 'on' : '' });
+      b.onclick = function () { tab = t[0]; render(); };
+      nav.appendChild(b);
+    });
+  }
+
+  function cell(label, child, cls) {
+    return el('td', { 'data-label': label, class: cls || '' }, [child]);
+  }
+
+  function renderOrders(app) {
+    var bar = el('div', { class: 'bar' }, [el('h2', { text: 'הזמנות' })]);
+    var add = el('button', { class: 'btn', text: 'הוספת הזמנה +' });
+    add.onclick = function () {
+      state.orders.push({ id: uid(), dessert: '', qty: 1, price: 0, customer: '', date: today(), phone: '' });
+      save(); render();
+    };
+    bar.appendChild(add);
+    app.appendChild(bar);
+
+    var card = el('div', { class: 'card' });
+    if (!state.orders.length) {
+      card.appendChild(el('div', { class: 'empty', text: 'אין הזמנות עדיין. לחץ על "הוספת הזמנה".' }));
+    } else {
+      var tbl = el('table', { class: 'ord' });
+      var head = el('tr');
+      ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });
+      tbl.appendChild(el('thead', null, [head]));
+      var body = el('tbody');
+      state.orders.forEach(function (o) { body.appendChild(orderRow(o)); });
+      tbl.appendChild(body);
+      card.appendChild(tbl);
+    }
+    app.appendChild(card);
+    app.appendChild(el('div', { id: 'sumbox' }));
+    app.appendChild(el('div', { class: 'note', text: 'שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
+    updateSummary();
+  }
+
+  function orderRow(o) {
+    var tr = el('tr');
+    var dess = el('input', { list: 'dl', placeholder: 'בחר קינוח', value: o.dessert, autocomplete: 'off' });
+    dess.onfocus = function () { dess.select(); };
+    dess.onchange = function () {
+      var v = dess.value.trim(), old = o.dessert;
+      if (!v) { dess.value = old; return; }
+      var ex = findDessert(v);
+      if (ex) {
+        o.dessert = v;
+        if (!num(o.price) && num(ex.price)) o.price = ex.price;
+      } else if (old && findDessert(old)) {
+        renameDessert(old, v);
+        toast('השם עודכן ברשימת הקינוחים');
+      } else {
+        state.desserts.push({ name: v, price: num(o.price) });
+        o.dessert = v;
+        toast('הקינוח נוסף לרשימה');
+      }
+      save(); render();
+    };
+    var qty = el('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric', value: o.qty });
+    var price = el('input', { type: 'number', min: '0', step: '0.5', inputmode: 'decimal', value: o.price || '' });
+    var tot = el('td', { 'data-label': 'סה"כ', class: 'tot', text: money(num(o.qty) * num(o.price)) });
+    function recalc() {
+      o.qty = num(qty.value); o.price = num(price.value);
+      tot.textContent = money(o.qty * o.price);
+      updateSummary();
+    }
+    qty.oninput = recalc; price.oninput = recalc;
+    qty.onchange = function () { recalc(); save(); };
+    price.onchange = function () {
+      recalc();
+      var d = findDessert(o.dessert);
+      if (d && o.price) d.price = o.price;
+      save();
+    };
+    var cust = el('input', { list: 'cl', placeholder: 'שם הלקוח', value: o.customer, autocomplete: 'off' });
+    var phone = el('input', { type: 'tel', inputmode: 'tel', placeholder: '050-0000000', value: o.phone });
+    cust.onchange = function () {
+      o.customer = cust.value.trim();
+      var c = state.customers.filter(function (x) { return x.name === o.customer; })[0];
+      if (c && c.phone && !o.phone) { o.phone = c.phone; phone.value = c.phone; }
+      upsertCustomer(o.customer, o.phone);
+      save(); fillLists();
+    };
+    phone.onchange = function () {
+      o.phone = phone.value.trim();
+      upsertCustomer(o.customer, o.phone);
+      save();
+    };
+    var date = el('input', { type: 'date', value: o.date });
+    date.onchange = function () { o.date = date.value; save(); };
+    var del = el('button', { class: 'del', 'aria-label': 'מחיקת הזמנה', text: '×' });
+    del.onclick = function () {
+      if (!confirm('למחוק את ההזמנה?')) return;
+      state.orders = state.orders.filter(function (x) { return x.id !== o.id; });
+      save(); render();
+    };
+    tr.appendChild(cell('קינוח', dess));
+    tr.appendChild(cell('כמות', qty));
+    tr.appendChild(cell('מחיר', price));
+    tr.appendChild(tot);
+    tr.appendChild(cell('שם הלקוח', cust));
+    tr.appendChild(cell('תאריך הזמנה', date));
+    tr.appendChild(cell('טלפון', phone));
+    tr.appendChild(cell('', del));
+    return tr;
+  }
+
+  function updateSummary() {
+    var box = document.getElementById('sumbox');
+    if (!box) return;
+    box.textContent = '';
+    if (!state.orders.length) return;
+    var order = [], map = {}, grand = 0;
+    state.orders.forEach(function (o) {
+      var n = o.dessert || '(ללא שם)';
+      if (!map[n]) { map[n] = { qty: 0, sum: 0 }; order.push(n); }
+      var t = num(o.qty) * num(o.price);
+      map[n].qty += num(o.qty); map[n].sum += t; grand += t;
+    });
+    var items = el('div', { class: 'items' }, [el('span', { text: 'סה"כ לפי קינוח:' })]);
+    order.forEach(function (n) {
+      var s = el('span');
+      s.appendChild(document.createTextNode(n + ': '));
+      s.appendChild(el('b', { text: money(map[n].sum) }));
+      s.appendChild(document.createTextNode(' (' + map[n].qty + ')'));
+      items.appendChild(s);
+    });
+    box.appendChild(el('div', { class: 'sum' }, [items, el('div', { class: 'grand', text: 'עלות כוללת: ' + money(grand) })]));
+  }
+
+  function renderDesserts(app) {
+    var bar = el('div', { class: 'bar' }, [el('h2', { text: 'רשימת קינוחים' })]);
+    var add = el('button', { class: 'btn', text: 'הוספת קינוח +' });
+    add.onclick = function () {
+      var n = (prompt('שם הקינוח') || '').trim();
+      if (!n) return;
+      if (findDessert(n)) { toast('הקינוח כבר קיים'); return; }
+      state.desserts.push({ name: n, price: 0 });
+      save(); render();
+    };
+    bar.appendChild(add);
+    app.appendChild(bar);
+    var tbl = el('table');
+    tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הקינוח' }), el('th', { text: 'מחיר ברירת מחדל' }), el('th', { text: '' })])]));
+    var body = el('tbody');
+    state.desserts.forEach(function (d) {
+      var name = el('input', { value: d.name });
+      name.onchange = function () {
+        var v = name.value.trim();
+        if (!v || (v !== d.name && findDessert(v))) { name.value = d.name; toast('שם ריק או קיים'); return; }
+        renameDessert(d.name, v); save(); render();
+      };
+      var price = el('input', { type: 'number', min: '0', step: '0.5', inputmode: 'decimal', value: d.price || '', placeholder: '0' });
+      price.onchange = function () { d.price = num(price.value); save(); };
+      var del = el('button', { class: 'del', 'aria-label': 'מחיקת קינוח', text: '×' });
+      del.onclick = function () {
+        var used = state.orders.some(function (o) { return o.dessert === d.name; });
+        if (used) { toast('אי אפשר למחוק קינוח שיש לו הזמנות'); return; }
+        if (!confirm('למחוק את "' + d.name + '"?')) return;
+        state.desserts = state.desserts.filter(function (x) { return x !== d; });
+        save(); render();
+      };
+      body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [price]), el('td', null, [del])]));
+    });
+    tbl.appendChild(body);
+    app.appendChild(el('div', { class: 'card' }, [tbl]));
+    app.appendChild(el('div', { class: 'note', text: 'הרשימה הזו מזינה את בחירת הקינוח בדף ההזמנות.' }));
+  }
+
+  function renderCustomers(app) {
+    app.appendChild(el('div', { class: 'bar' }, [el('h2', { text: 'לקוחות' })]));
+    var card = el('div', { class: 'card' });
+    if (!state.customers.length) {
+      card.appendChild(el('div', { class: 'empty', text: 'הלקוחות יופיעו כאן אחרי שתקליד אותם בדף ההזמנות.' }));
+    } else {
+      var tbl = el('table');
+      tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'הזמנות' }), el('th', { text: '' })])]));
+      var body = el('tbody');
+      state.customers.forEach(function (c) {
+        var count = state.orders.filter(function (o) { return o.customer === c.name; }).length;
+        var name = el('input', { value: c.name });
+        name.onchange = function () {
+          var v = name.value.trim();
+          if (!v || (v !== c.name && state.customers.some(function (x) { return x.name === v; }))) { name.value = c.name; toast('שם ריק או קיים'); return; }
+          state.orders.forEach(function (o) { if (o.customer === c.name) o.customer = v; });
+          c.name = v; save(); render();
+        };
+        var phone = el('input', { type: 'tel', inputmode: 'tel', value: c.phone });
+        phone.onchange = function () {
+          c.phone = phone.value.trim();
+          state.orders.forEach(function (o) { if (o.customer === c.name) o.phone = c.phone; });
+          save();
+        };
+        var del = el('button', { class: 'del', 'aria-label': 'מחיקת לקוח', text: '×' });
+        del.onclick = function () {
+          if (count) { toast('אי אפשר למחוק לקוח שיש לו הזמנות'); return; }
+          if (!confirm('למחוק את "' + c.name + '"?')) return;
+          state.customers = state.customers.filter(function (x) { return x !== c; });
+          save(); render();
+        };
+        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', { text: String(count) }), el('td', null, [del])]));
+      });
+      tbl.appendChild(body);
+      card.appendChild(tbl);
+    }
+    app.appendChild(card);
+  }
+
+  function render() {
+    renderNav(); fillLists();
+    var app = document.getElementById('app'); app.textContent = '';
+    if (tab === 'orders') renderOrders(app);
+    else if (tab === 'desserts') renderDesserts(app);
+    else renderCustomers(app);
+  }
+  render();
+})();
+</script>
+</body>
+</html>
