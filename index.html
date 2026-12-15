@@ -128,6 +128,10 @@ main{padding:14px 12px 96px}
     persist();
     if (remote()) push(false);
   }
+  function nowStamp() {
+    var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()) + ':' + z(d.getSeconds());
+  }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function today() {
     var d = new Date();
@@ -360,7 +364,7 @@ main{padding:14px 12px 96px}
     var map = {}, order = [], grand = 0;
     state.orders.forEach(function (o) {
       var t = num(o.qty) * num(o.price);
-      rows.push([o.dessert, num(o.qty), num(o.price), t, o.customer, o.date, o.phone]);
+      rows.push([o.dessert, num(o.qty), num(o.price), t, o.customer, isoToDmy(o.date), o.phone]);
       var n = o.dessert || '(ללא שם)';
       if (!map[n]) { map[n] = { qty: 0, sum: 0 }; order.push(n); }
       map[n].qty += num(o.qty); map[n].sum += t; grand += t;
@@ -400,8 +404,29 @@ main{padding:14px 12px 96px}
     state.orders = [];
     save(); render(); toast('נשמר בהיסטוריה');
   }
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function isoToDmy(v) {
+    var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!m) return String(v || '');
+    return m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] + ':' + (m[6] || '00') : '');
+  }
+  function dmyToIso(v) {
+    var m = String(v || '').trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+    if (!m) return null;
+    var d = +m[1], mo = +m[2], y = +m[3], t = new Date(y, mo - 1, d);
+    if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+    var out = y + '-' + p2(mo) + '-' + p2(d);
+    if (m[4] !== undefined) {
+      var h = +m[4], mi = +m[5], se = m[6] === undefined ? 0 : +m[6];
+      if (h > 23 || mi > 59 || se > 59) return null;
+      out += ' ' + p2(h) + ':' + p2(mi) + ':' + p2(se);
+    }
+    return out;
+  }
   function fmtDate(iso) {
-    try { return new Date(iso).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' }); } catch (e) { return iso; }
+    var t = new Date(iso);
+    if (isNaN(t.getTime())) return String(iso || '');
+    return p2(t.getDate()) + '/' + p2(t.getMonth() + 1) + '/' + t.getFullYear() + ' ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ':' + p2(t.getSeconds());
   }
   var sortA = 'name', sortH = 'date';
   function keyOf(o) { return (o.customer || '') + '|' + (o.phone || ''); }
@@ -475,7 +500,7 @@ main{padding:14px 12px 96px}
             el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:500' }, [
               el('span', { text: (o.dessert || '(ללא שם)') + ' x ' + num(o.qty) }),
               el('span', { text: money(orderTotal(o)) })]),
-            el('div', { style: 'font-size:13px;color:#6B5A5C', text: o.date ? 'הוזמן: ' + o.date : '' })
+            el('div', { style: 'font-size:13px;color:#6B5A5C', text: o.date ? 'הוזמן: ' + isoToDmy(o.date) : '' })
           ]));
         });
         var acts = el('div', { class: 'acts', style: 'margin-top:8px' });
@@ -534,7 +559,7 @@ main{padding:14px 12px 96px}
     var add = el('button', { class: 'btn', text: 'הוספת הזמנה +' });
     add.onclick = function () {
       var id = uid();
-      state.orders.push({ id: id, ref: id, dessert: '', qty: 1, price: 0, customer: '', date: today(), phone: '', email: '', source: 'owner', created: new Date().toISOString() });
+      state.orders.push({ id: id, ref: id, dessert: '', qty: 1, price: 0, customer: '', date: nowStamp(), phone: '', email: '', source: 'owner', created: new Date().toISOString() });
       save(); render();
     };
     var exp = el('button', { class: 'btn sec', text: 'ייצוא לאקסל' });
@@ -668,8 +693,13 @@ main{padding:14px 12px 96px}
       upsertCustomer(o.customer, o.phone);
       save(); regroup(o);
     };
-    var date = el('input', { type: 'date', value: o.date });
-    date.onchange = function () { o.date = date.value; save(); };
+    var date = el('input', { type: 'text', inputmode: 'numeric', placeholder: 'DD/MM/YYYY HH:mm:ss', maxlength: '19', value: isoToDmy(o.date), dir: 'ltr', style: 'text-align:right;min-width:170px' });
+    date.onchange = function () {
+      var iso = dmyToIso(date.value);
+      if (!iso) { date.value = isoToDmy(o.date); toast('תאריך לא תקין. פורמט: DD/MM/YYYY HH:mm:ss'); return; }
+      if (iso.length === 10) { var om = String(o.date || '').match(/ (\d{2}:\d{2}:\d{2})/); if (om) iso += ' ' + om[1]; }
+      o.date = iso; date.value = isoToDmy(iso); save();
+    };
     var del = el('button', { class: 'del', 'aria-label': 'מחיקת הזמנה', text: '×' });
     del.onclick = function () {
       if (!confirm('למחוק את ההזמנה?')) return;

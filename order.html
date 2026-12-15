@@ -71,6 +71,11 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     return null;
   }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function dmy(v) {
+    var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (!m) return String(v || '');
+    return m[3] + '/' + m[2] + '/' + m[1] + (m[4] ? ' ' + m[4] + ':' + m[5] + ':' + (m[6] || '00') : '');
+  }
   function money(n) { return (Math.round(n * 100) / 100).toLocaleString('he-IL') + ' ₪'; }
   function el(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -224,7 +229,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     if (!histData.length) { app.appendChild(el('p', { class: 'hint', text: 'עדיין אין הזמנות.' })); return; }
     histData.forEach(function (o) {
       app.appendChild(el('div', { class: 'hist' }, [
-        el('div', { class: 'h' }, [el('span', { text: o.date }), el('span', { text: money(o.total) })]),
+        el('div', { class: 'h' }, [el('span', { text: dmy(o.date) }), el('span', { text: money(o.total) })]),
         el('div', { class: 'i', text: o.items.map(function (it) { return it.dessert + ' x ' + it.qty; }).join(', ') })
       ]));
     });
