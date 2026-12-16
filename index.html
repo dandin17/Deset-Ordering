@@ -14,6 +14,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betw
 h1{margin:0;font-size:21px;color:#7A2336}
 .st{font-size:12px;color:#6B5A5C;margin-top:2px}
 .st.err{color:#A32D2D}
+.navwrap{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#ver{font-size:12px;color:#6B5A5C;direction:rtl}
 nav{display:flex;gap:8px}
 button,input,select{font:inherit;color:inherit}
 nav button{min-height:44px;padding:0 18px;border-radius:8px;border:1px solid #D9C6BD;background:#fff;color:#4A2A2F;font-weight:500;cursor:pointer}
@@ -55,7 +57,8 @@ h1{font-size:19px}
 nav{position:fixed;bottom:0;left:0;right:0;width:auto;gap:0;background:#fff;border-top:1px solid #E3D3CB;padding:6px 8px max(6px,env(safe-area-inset-bottom));z-index:8}
 nav button{flex:1 1 0;min-height:48px;padding:0 2px;font-size:14px;border:0;background:transparent;border-radius:10px}
 nav button.on{background:#7A2336;color:#fff}
-main{padding:14px 12px 96px}
+main{padding:14px 12px 110px}
+#ver{position:fixed;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));text-align:center;z-index:8;pointer-events:none;font-size:11px}
 #toast{bottom:84px;max-width:90%;text-align:center}
 .bar .acts{width:100%}.bar .acts .btn{flex:1 1 0}
 .acts .btn{flex:1 1 0}
@@ -81,7 +84,7 @@ main{padding:14px 12px 96px}
 <body>
 <header>
 <div><h1>ניהול הזמנות קינוחים</h1><div class="st" id="st"></div></div>
-<nav id="nav"></nav>
+<div class="navwrap"><div id="ver"></div><nav id="nav"></nav></div>
 </header>
 <main id="app"></main>
 <datalist id="dl"></datalist>
@@ -93,7 +96,11 @@ main{padding:14px 12px 96px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
+  var APP_VERSION = '1.0.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change */
+  document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
   var state = load();
+  state.history = Array.isArray(state.history) ? state.history : [];
+  ensureCustomers();
   var tab = 'orders';
   var snap = { rows: {}, desserts: null, customers: null };
   var syncing = false, again = false;
@@ -124,7 +131,22 @@ main{padding:14px 12px 96px}
   function persist() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
   }
+  function ensureCustomers() {
+    var changed = false;
+    function see(o) {
+      var n = String(o.customer || '').trim();
+      if (!n) return;
+      var c = state.customers.filter(function (x) { return x.name === n; })[0];
+      if (!c) { state.customers.push({ name: n, phone: o.phone || '', email: o.email || '' }); changed = true; return; }
+      if (!c.phone && o.phone) { c.phone = o.phone; changed = true; }
+      if (!c.email && o.email) { c.email = o.email; changed = true; }
+    }
+    state.orders.forEach(see);
+    state.history.forEach(function (b) { b.orders.forEach(see); });
+    return changed;
+  }
   function save() {
+    ensureCustomers();
     persist();
     if (remote()) push(false);
   }
@@ -253,6 +275,7 @@ main{padding:14px 12px 96px}
     snap = makeSnap(st);
     if (unchanged) state = fromServer(st);
     else mergeNew(st, oldRows);
+    ensureCustomers();
     persist();
     if (JSON.stringify(state) !== before && !isEditing()) render();
   }
@@ -289,6 +312,7 @@ main{padding:14px 12px 96px}
           try { localStorage.setItem(KEY + '-local-backup', JSON.stringify(state)); } catch (e) {}
           snap = makeSnap(st);
           state = fromServer(st);
+          ensureCustomers();
         } else {
           snap = { rows: {}, desserts: null, customers: null };
         }
@@ -791,7 +815,7 @@ main{padding:14px 12px 96px}
       tbl.appendChild(el('thead', null, [el('tr', null, [el('th', { text: 'שם הלקוח' }), el('th', { text: 'טלפון' }), el('th', { text: 'אימייל' }), el('th', { text: 'הזמנות' }), el('th', { text: '' }), el('th', { text: '' })])]));
       var body = el('tbody');
       state.customers.forEach(function (c) {
-        var count = state.orders.filter(function (o) { return o.customer === c.name; }).length;
+        var count = state.orders.filter(function (o) { return o.customer === c.name; }).length + state.history.reduce(function (a, b) { return a + b.orders.filter(function (o) { return o.customer === c.name; }).length; }, 0);
         var name = el('input', { value: c.name });
         name.onchange = function () {
           var v = name.value.trim();
