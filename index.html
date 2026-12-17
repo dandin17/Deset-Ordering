@@ -100,24 +100,26 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
-  (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
+  function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
     try {
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (v) {
-          if (!v || !v.version || v.version === APP_VERSION) return;
+          if (!v || !v.version || v.version === APP_VERSION) { if (manual) toast('הגרסה עדכנית (' + APP_VERSION + ')'); return; }
           var flag = 'reloaded-for-' + v.version;
-          if (sessionStorage.getItem(flag)) return;
+          if (!manual && sessionStorage.getItem(flag)) return;
+          if (manual) toast('נמצאה גרסה חדשה ' + v.version + ', טוען...');
           sessionStorage.setItem(flag, '1');
           var u = new URL(location.href);
           u.searchParams.set('v', v.version);
           location.replace(u.toString());
-        }).catch(function () {});
+        }).catch(function () { if (manual) toast('לא ניתן לבדוק גרסה חדשה'); });
     } catch (e) {}
-  })();
+  }
+  checkUpdate(false);
   var state = load();
   state.history = Array.isArray(state.history) ? state.history : [];
   ensureCustomers();
@@ -639,18 +641,12 @@ main{padding:14px 12px 110px}
           if (!confirm('להעביר את כל ההזמנה של ' + (g.name || 'הלקוח') + ' להיסטוריה?')) return;
           deliver(g.name, g.phone, null);
         };
-        var pb;
+        var pb = null;
         if (allPaid) {
           pb = el('button', { class: 'btn paybtn', text: 'ביטול', 'aria-label': 'ביטול סימון שולם בביט' });
           pb.onclick = function () {
             if (!confirm('לבטל את הסימון "שולם בביט" של ' + (g.name || 'הלקוח') + '?')) return;
             g.orders.forEach(function (o) { o.paid = ''; }); save(); render();
-          };
-        } else {
-          pb = el('button', { class: 'btn paybtn', text: 'סמן שולם בביט', 'aria-label': 'סימון שהלקוח שילם בביט את כל הסכום' });
-          pb.onclick = function () {
-            if (!confirm(money(tot) + ' שולם בביט על ידי ' + (g.name || 'הלקוח') + '?')) return;
-            g.orders.forEach(function (o) { o.paid = 'bit'; }); save(); render();
           };
         }
         card.appendChild(el('div', { class: 'grp-h' }, [
@@ -690,7 +686,7 @@ main{padding:14px 12px 110px}
     var wa = el('button', { class: 'btn sec', text: 'שליחה בוואטסאפ' });
     wa.onclick = function () { sendWhatsapp('', ''); };
     var rf = el('button', { class: 'btn sec', text: 'רענון' });
-    rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); };
+    rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); checkUpdate(true); };
     app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, wa, rf]));
 
     app.appendChild(el('div', { class: 'note', text: 'ההזמנות מקובצות לפי לקוח (שם וטלפון). סופק בכותרת מעביר את כל ההזמנה להיסטוריה, וסופק ליד קינוח מעביר רק אותו. שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
