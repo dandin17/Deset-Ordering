@@ -108,7 +108,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.12'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.3.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -116,7 +116,7 @@ main{padding:14px 12px 110px}
       fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (v) {
-          if (!v || !v.version || v.version === APP_VERSION) { if (manual) toast('הגרסה עדכנית (' + APP_VERSION + ')'); return; }
+          if (!v || !v.version || v.version === APP_VERSION) { if (manual && document.getElementById('toast').className !== 'on') toast('הגרסה עדכנית (' + APP_VERSION + ')'); return; }
           var flag = 'reloaded-for-' + v.version;
           if (!manual && sessionStorage.getItem(flag)) return;
           if (manual) toast('נמצאה גרסה חדשה ' + v.version + ', טוען...');
@@ -200,6 +200,37 @@ main{padding:14px 12px 110px}
     return d.getFullYear() + '-' + m + '-' + day;
   }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  var audioCtx = null;
+  function unlockAudio() { /* phones allow sound only after the user touched the page once */
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  document.addEventListener('touchstart', unlockAudio, { passive: true });
+  document.addEventListener('click', unlockAudio);
+  function beep() {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+      [0, 0.25].forEach(function (t) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, audioCtx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.4, audioCtx.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + t + 0.18);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(audioCtx.currentTime + t); o.stop(audioCtx.currentTime + t + 0.2);
+      });
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate([150, 80, 150]); } catch (e) {}
+  }
+  function newOrderAlert(rows) {
+    var refs = {}, names = [];
+    rows.forEach(function (r) { var k = r.ref || r.id; if (!refs[k]) { refs[k] = 1; if (r.customer && names.indexOf(r.customer) < 0) names.push(r.customer); } });
+    beep();
+    toast('הזמנה חדשה נכנסה' + (names.length ? ': ' + names.join(', ') : ''));
+  }
   function refundHelp(name, phone, amount) { /* bit has no link for sending money to a number, so show what to type */
     var amt = String(Math.round(amount * 100) / 100);
     function copy(v) { try { if (navigator.clipboard) navigator.clipboard.writeText(v); } catch (e) {} toast('הועתק: ' + v); }
@@ -320,6 +351,10 @@ main{padding:14px 12px 110px}
     /* local edits not yet on the server (compared with the last known server state) */
     var pending = snap.none ? null : computeOps();
     var ns = fromServer(st);
+    if (!snap.none) {
+      var fresh = (st.orders || []).filter(function (r) { return !r.batch && r.source === 'customer' && !Object.prototype.hasOwnProperty.call(snap.rows, r.id); });
+      if (fresh.length) newOrderAlert(fresh);
+    }
     if (pending) {
       var drop = {};
       (pending.upsert || []).forEach(function (r) { drop[r.id] = 1; });
