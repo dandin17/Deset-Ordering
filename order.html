@@ -10,7 +10,7 @@
 body{margin:0;background:#FBF7F4;color:#2B1E20;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px;-webkit-text-size-adjust:100%}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));background:#fff;border-bottom:1px solid #E3D3CB;position:sticky;top:0;z-index:5}
 h1{margin:0;font-size:19px;color:#7A2336}
-main{max-width:560px;margin:0 auto;padding:16px 14px 120px}
+main{max-width:560px;margin:0 auto;padding:16px 14px 130px}
 button,input,select{font:inherit;color:inherit}
 .btn{min-height:48px;padding:0 20px;border:0;border-radius:8px;background:#7A2336;color:#fff;font-weight:500;cursor:pointer}
 .btn.sec{background:#fff;color:#4A2A2F;border:1px solid #D9C6BD}
@@ -39,17 +39,22 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 .hist .i{font-size:14px;color:#6B5A5C;margin-top:4px;line-height:1.5}
 #toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#2B1E20;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90%;text-align:center}
 #toast.on{opacity:1}
+#ver{position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));text-align:center;z-index:7;pointer-events:none;font-size:11px;color:#6B5A5C;direction:rtl}
+#ver.up{bottom:calc(80px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
 <header><h1>הזמנת קינוחים</h1><div id="hdr"></div></header>
 <main id="app"></main>
+<div id="ver"></div>
 <div id="bottom"></div>
 <div id="toast"></div>
 <script>
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
+  var APP_VERSION = '1.1.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to APP_VERSION in index.html */
+  document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
   var BIT_URL = 'https://www.bitpay.co.il/app/me/264866A1-D588-8B2E-DA38-5FEF60EAB06AB953'; // personal bit payment link (from the bit QR)
   var PKEY = 'dessert-customer-v1';
   var AKEY = 'dessert-api-v1';
@@ -272,7 +277,9 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 
   function drawBottom() {
     var b = document.getElementById('bottom'); b.textContent = '';
-    if (view !== 'order' || !menu.length || menuErr) return;
+    var hasBar = view === 'order' && menu.length && !menuErr;
+    document.getElementById('ver').className = hasBar ? 'up' : '';
+    if (!hasBar) return;
     var btn = el('button', { class: 'btn', text: busy ? 'שולח...' : 'הזמן' });
     if (busy) btn.disabled = true;
     btn.onclick = submit;
