@@ -33,6 +33,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 .err{color:#A32D2D;font-size:14px;min-height:20px}
 .ok{width:64px;height:64px;border-radius:50%;background:#E8F2E4;color:#2F6B2A;display:flex;align-items:center;justify-content:center;font-size:32px;margin:24px auto 12px}
 .center{text-align:center}
+.bit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:6px 0 10px;border-radius:8px;background:#00C2D1;color:#06343A;font-weight:700;text-decoration:none;font-size:17px}
 .hist{background:#fff;border:1px solid #E3D3CB;border-radius:12px;padding:14px;margin-bottom:10px}
 .hist .h{display:flex;justify-content:space-between;font-weight:500;gap:8px}
 .hist .i{font-size:14px;color:#6B5A5C;margin-top:4px;line-height:1.5}
@@ -49,6 +50,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
+  var BIT_URL = 'https://www.bitpay.co.il/app/me/264866A1-D588-8B2E-DA38-5FEF60EAB06AB953'; // personal bit payment link (from the bit QR)
   var PKEY = 'dessert-customer-v1';
   var AKEY = 'dessert-api-v1';
   try {
@@ -211,6 +213,16 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     if (last) {
       app.appendChild(el('p', { class: 'hint center', text: 'מספר הזמנה: ' + last.ref + ' | סה"כ ' + money(last.total) }));
       app.appendChild(el('p', { class: 'hint center', text: last.emailSent ? 'אישור נשלח לאימייל שלך.' : (me.email ? 'לא הצלחנו לשלוח אישור במייל, אבל ההזמנה נקלטה.' : 'לא הוזן אימייל, ולכן לא נשלח מייל.') }));
+    }
+    if (last && BIT_URL) {
+      var amt = Math.round(last.total * 100) / 100;
+      var bit = el('a', { class: 'bit', href: BIT_URL, target: '_blank', rel: 'noopener', text: 'תשלום בביט - ' + money(amt) });
+      bit.onclick = function () {
+        try { if (navigator.clipboard) navigator.clipboard.writeText(String(amt)); } catch (e) {}
+        toast('הסכום ' + amt + ' הועתק - הדבק אותו בביט');
+      };
+      app.appendChild(el('p', { class: 'hint center', text: 'בביט יש להקליד את הסכום ' + money(amt) + ' ובהערה את מספר ההזמנה ' + last.ref + '.' }));
+      app.appendChild(bit);
     }
     var nw = el('button', { class: 'btn', text: 'הזמנה חדשה', style: 'width:100%;margin-bottom:10px' });
     nw.onclick = function () { rows = [{ dessert: '', qty: 1 }]; view = 'order'; render(); };
