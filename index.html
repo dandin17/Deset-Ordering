@@ -40,6 +40,8 @@ tr.cust td{background:#FFF8EC}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap}
 .btn.paybtn{background:#fff;color:#2F6B2A;border:1px dashed #2F6B2A;padding:0 12px;font-size:14px}
+.btn.tgl{background:#fff;color:#4A2A2F;border:1px solid #D9C6BD;min-width:44px;padding:0 10px;font-size:18px}
+.grp.closed table.ord{display:none}
 .grp-h .hacts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .grp-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#F3E9E4;border-bottom:1px solid #E3D3CB}
 .grp-h .nm{font-size:17px;font-weight:700}.grp-h .ph{font-size:14px;color:#6B5A5C}
@@ -100,7 +102,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.5'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -125,6 +127,7 @@ main{padding:14px 12px 110px}
   ensureCustomers();
   var tab = 'orders';
   var SNAPKEY = KEY + '-snap';
+  var collapsed = (function () { try { return JSON.parse(localStorage.getItem(KEY + '-collapsed')) || {}; } catch (e) { return {}; } })();
   var snap = loadSnap();
   var syncing = false, again = false;
   function loadSnap() { /* last known server state, so only real local edits are pushed */
@@ -652,6 +655,15 @@ main{padding:14px 12px 110px}
           if (!confirm('להעביר את כל ההזמנה של ' + (g.name || 'הלקוח') + ' להיסטוריה?')) return;
           deliver(g.name, g.phone, null);
         };
+        var gkey = keyOf(g.orders[0]);
+        var isClosed = !!collapsed[gkey];
+        if (isClosed) card.className += ' closed';
+        var tg = el('button', { class: 'btn tgl', text: isClosed ? '▾' : '▴', 'aria-label': isClosed ? 'הצגת ההזמנות של ' + (g.name || 'הלקוח') : 'הסתרת ההזמנות של ' + (g.name || 'הלקוח'), 'aria-expanded': isClosed ? 'false' : 'true' });
+        tg.onclick = function () {
+          if (collapsed[gkey]) delete collapsed[gkey]; else collapsed[gkey] = 1;
+          try { localStorage.setItem(KEY + '-collapsed', JSON.stringify(collapsed)); } catch (e) {}
+          render();
+        };
         var pb = null;
         if (allPaid) {
           pb = el('button', { class: 'btn paybtn', text: 'ביטול', 'aria-label': 'ביטול סימון שולם בביט' });
@@ -662,7 +674,7 @@ main{padding:14px 12px 110px}
         }
         card.appendChild(el('div', { class: 'grp-h' }, [
           el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone })]),
-          el('div', { class: 'hacts' }, [allPaid ? el('span', { class: 'paidtag', text: 'שולם בביט' }) : null, pb, hb])]));
+          el('div', { class: 'hacts' }, [allPaid ? el('span', { class: 'paidtag', text: 'שולם בביט' }) : null, pb, hb, tg])]));
         var tbl = el('table', { class: 'ord' });
         var head = el('tr');
         ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });
