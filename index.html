@@ -39,6 +39,12 @@ tr.cust td{background:#FFF8EC}
 .grp{margin-bottom:14px}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
+.rfov{position:fixed;inset:0;background:rgba(43,30,32,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.rfbox{background:#fff;border-radius:12px;padding:18px;max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px}
+.rfbox h3{margin:0;font-size:18px;color:#7A2336}
+.rfhint{margin:0;font-size:14px;color:#6B5A5C;line-height:1.5}
+.rfrow{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #E3D3CB;border-radius:8px;padding:8px 12px}
+.rfrow b{font-size:18px;flex:1}
 .grp-h .who{display:flex;align-items:center;gap:10px;min-width:0}
 .btn.tgl{background:#fff;color:#4A2A2F;border:1px solid #D9C6BD;min-width:44px;padding:0 10px;font-size:18px}
 .grp.closed table.ord{display:none}
@@ -102,7 +108,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.7'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.8'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -194,6 +200,24 @@ main{padding:14px 12px 110px}
     return d.getFullYear() + '-' + m + '-' + day;
   }
   function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function refundHelp(name, phone, amount) { /* bit has no link for sending money to a number, so show what to type */
+    var amt = String(Math.round(amount * 100) / 100);
+    function copy(v) { try { if (navigator.clipboard) navigator.clipboard.writeText(v); } catch (e) {} toast('הועתק: ' + v); }
+    try { if (navigator.clipboard) navigator.clipboard.writeText(phone || ''); } catch (e) {}
+    var ov = el('div', { class: 'rfov' });
+    var cp1 = el('button', { class: 'btn sec sm', text: 'העתק' }); cp1.onclick = function () { copy(phone || ''); };
+    var cp2 = el('button', { class: 'btn sec sm', text: 'העתק' }); cp2.onclick = function () { copy(amt); };
+    var ok = el('button', { class: 'btn', text: 'סגירה', style: 'width:100%' }); ok.onclick = function () { ov.remove(); };
+    ov.appendChild(el('div', { class: 'rfbox', role: 'dialog', 'aria-label': 'החזר תשלום בביט' }, [
+      el('h3', { text: 'החזר תשלום בביט ל' + (name || 'לקוח') }),
+      el('p', { class: 'rfhint', text: 'הסימון בוטל. פתח את ביט, בחר "העברה", הדבק את הטלפון (כבר הועתק) והקלד את הסכום.' }),
+      el('div', { class: 'rfrow' }, [el('span', { text: 'טלפון' }), el('b', { text: phone || '(אין טלפון)', dir: 'ltr' }), cp1]),
+      el('div', { class: 'rfrow' }, [el('span', { text: 'סכום' }), el('b', { text: money(amount) }), cp2]),
+      ok
+    ]));
+    ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
+    document.body.appendChild(ov);
+  }
   function money(n) { return (Math.round(n * 100) / 100).toLocaleString('he-IL') + ' ₪'; }
   function el(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -671,8 +695,9 @@ main{padding:14px 12px 110px}
         if (allPaid) {
           pb = el('button', { class: 'paidtag', text: 'שולם בביט ✕', title: 'לחיצה מבטלת את הסימון', 'aria-label': 'שולם בביט - לחיצה מבטלת את הסימון' });
           pb.onclick = function () {
-            if (!confirm('לבטל את הסימון "שולם בביט" של ' + (g.name || 'הלקוח') + '?')) return;
+            if (!confirm('האם ברצונך לבטל את התשלום של ' + (g.name || 'הלקוח') + '?')) return;
             g.orders.forEach(function (o) { o.paid = ''; }); save(); render();
+            refundHelp(g.name, g.phone, tot);
           };
         }
         card.appendChild(el('div', { class: 'grp-h' }, [
