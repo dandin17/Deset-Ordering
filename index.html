@@ -108,7 +108,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.8'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.9'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -207,13 +207,16 @@ main{padding:14px 12px 110px}
     var ov = el('div', { class: 'rfov' });
     var cp1 = el('button', { class: 'btn sec sm', text: 'העתק' }); cp1.onclick = function () { copy(phone || ''); };
     var cp2 = el('button', { class: 'btn sec sm', text: 'העתק' }); cp2.onclick = function () { copy(amt); };
-    var ok = el('button', { class: 'btn', text: 'סגירה', style: 'width:100%' }); ok.onclick = function () { ov.remove(); };
+    /* experiment: bitpay.co.il links open the bit app on phones that have it */
+    var ok = el('a', { class: 'btn', href: 'https://www.bitpay.co.il/app/', target: '_blank', rel: 'noopener', text: 'סגירה ופתיחת ביט', style: 'width:100%;display:flex;align-items:center;justify-content:center;text-decoration:none' });
+    ok.onclick = function () { setTimeout(function () { ov.remove(); }, 0); };
+    var cl = el('button', { class: 'btn sec', text: 'סגירה בלבד', style: 'width:100%' }); cl.onclick = function () { ov.remove(); };
     ov.appendChild(el('div', { class: 'rfbox', role: 'dialog', 'aria-label': 'החזר תשלום בביט' }, [
       el('h3', { text: 'החזר תשלום בביט ל' + (name || 'לקוח') }),
       el('p', { class: 'rfhint', text: 'הסימון בוטל. פתח את ביט, בחר "העברה", הדבק את הטלפון (כבר הועתק) והקלד את הסכום.' }),
       el('div', { class: 'rfrow' }, [el('span', { text: 'טלפון' }), el('b', { text: phone || '(אין טלפון)', dir: 'ltr' }), cp1]),
       el('div', { class: 'rfrow' }, [el('span', { text: 'סכום' }), el('b', { text: money(amount) }), cp2]),
-      ok
+      ok, cl
     ]));
     ov.onclick = function (e) { if (e.target === ov) ov.remove(); };
     document.body.appendChild(ov);
