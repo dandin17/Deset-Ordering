@@ -102,7 +102,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.6'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.7'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -488,7 +488,7 @@ main{padding:14px 12px 110px}
     if (isNaN(t.getTime())) return String(iso || '');
     return p2(t.getDate()) + '/' + p2(t.getMonth() + 1) + '/' + t.getFullYear() + ' ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ':' + p2(t.getSeconds());
   }
-  var sortA = 'name', sortH = 'date';
+  var sortA = 'date', sortH = 'date';
   function keyOf(o) { return (o.customer || '') + '|' + (o.phone || ''); }
   function cmpStr(x, y) { return String(x || '').localeCompare(String(y || ''), 'he'); }
   function sortBox(cur, opts, onSel) {
@@ -631,19 +631,22 @@ main{padding:14px 12px 110px}
     if (!state.orders.length) {
       wrap.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'אין הזמנות עדיין. לחץ על "הוספת הזמנה".' })]));
     } else {
-      app.appendChild(sortBox(sortA, [['name', 'שם לקוח'], ['phone', 'טלפון לקוח'], ['date', 'תאריך הזמנה']], function (v) { sortA = v; render(); }));
+      app.appendChild(sortBox(sortA, [['name', 'שם לקוח'], ['phone', 'טלפון לקוח'], ['date', 'הזמנה אחרונה קודם']], function (v) { sortA = v; render(); }));
       var groups = [], gm = {};
       state.orders.forEach(function (o) {
         var k = keyOf(o);
         if (!gm[k]) { gm[k] = { name: o.customer || '', phone: o.phone || '', orders: [], first: o.date || '' }; groups.push(gm[k]); }
         gm[k].orders.push(o);
         if (o.date && (!gm[k].first || o.date < gm[k].first)) gm[k].first = o.date;
+        var t = String(o.date || '');
+        if (!gm[k].last || t > gm[k].last) gm[k].last = t;
       });
+      groups.forEach(function (g) { g.orders.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); }); });
       groups.sort(function (x, y) {
         var ex = !x.name && !x.phone, ey = !y.name && !y.phone;
         if (ex !== ey) return ex ? -1 : 1;
         if (sortA === 'phone') return cmpStr(x.phone, y.phone) || cmpStr(x.name, y.name);
-        if (sortA === 'date') return String(x.first).localeCompare(String(y.first)) || cmpStr(x.name, y.name);
+        if (sortA === 'date') return String(y.last).localeCompare(String(x.last)) || cmpStr(x.name, y.name);
         return cmpStr(x.name, y.name) || cmpStr(x.phone, y.phone);
       });
       groups.forEach(function (g) {
