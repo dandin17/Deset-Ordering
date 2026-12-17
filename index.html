@@ -100,7 +100,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.2.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.2.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -124,8 +124,16 @@ main{padding:14px 12px 110px}
   state.history = Array.isArray(state.history) ? state.history : [];
   ensureCustomers();
   var tab = 'orders';
-  var snap = { rows: {}, desserts: null, customers: null };
+  var SNAPKEY = KEY + '-snap';
+  var snap = loadSnap();
   var syncing = false, again = false;
+  function loadSnap() { /* last known server state, so only real local edits are pushed */
+    try { var x = JSON.parse(localStorage.getItem(SNAPKEY)); if (x && x.rows) return x; } catch (e) {}
+    return { rows: {}, desserts: null, customers: null, none: true };
+  }
+  function saveSnap() {
+    try { localStorage.setItem(SNAPKEY, JSON.stringify(snap)); } catch (e) {}
+  }
 
   function loadCfg() {
     try { return JSON.parse(localStorage.getItem(CFGKEY)) || {}; } catch (e) { return {}; }
@@ -273,30 +281,33 @@ main{padding:14px 12px 110px}
     hist.sort(function (a, b) { return String(a.closedAt).localeCompare(String(b.closedAt)); });
     return { desserts: dList(st.desserts || []), orders: active, customers: cList(st.customers || []), history: hist };
   }
-  function mergeNew(st, oldRows) {
-    var have = {};
-    allRows().forEach(function (r) { have[r.id] = 1; });
-    (st.orders || []).forEach(function (r) {
-      if (oldRows[r.id] || have[r.id]) return;
-      if (!r.batch) state.orders.push(r);
-      else {
-        var g = state.history.filter(function (b) { return b.id === r.batch; })[0];
-        if (!g) { g = { id: r.batch, closedAt: r.closedAt, orders: [] }; state.history.push(g); }
-        g.orders.push(r);
-      }
-    });
-  }
   function isEditing() {
     var a = document.activeElement;
     return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
   }
   function applyServer(st, sentOps) {
     var before = JSON.stringify(state);
-    var unchanged = JSON.stringify(computeOps() || null) === JSON.stringify(sentOps || null);
-    var oldRows = snap.rows;
-    snap = makeSnap(st);
-    if (unchanged) state = fromServer(st);
-    else mergeNew(st, oldRows);
+    /* local edits not yet on the server (compared with the last known server state) */
+    var pending = snap.none ? null : computeOps();
+    var ns = fromServer(st);
+    if (pending) {
+      var drop = {};
+      (pending.upsert || []).forEach(function (r) { drop[r.id] = 1; });
+      (pending.remove || []).forEach(function (id) { drop[id] = 1; });
+      ns.orders = ns.orders.filter(function (o) { return !drop[o.id]; });
+      ns.history.forEach(function (g) { g.orders = g.orders.filter(function (o) { return !drop[o.id]; }); });
+      (pending.upsert || []).forEach(function (r) {
+        if (!r.batch) { ns.orders.push(r); return; }
+        var g = ns.history.filter(function (b) { return b.id === r.batch; })[0];
+        if (!g) { g = { id: r.batch, closedAt: r.closedAt, orders: [] }; ns.history.push(g); }
+        g.orders.push(r);
+      });
+      ns.history = ns.history.filter(function (g) { return g.orders.length; });
+      if (pending.desserts) ns.desserts = state.desserts;
+      if (pending.customers) ns.customers = state.customers;
+    }
+    snap = makeSnap(st); saveSnap();
+    state = ns;
     ensureCustomers();
     persist();
     if (JSON.stringify(state) !== before && !isEditing()) render();
@@ -332,11 +343,11 @@ main{padding:14px 12px 110px}
         var serverHas = st.orders.length || st.customers.length || st.desserts.some(function (d) { return d.price > 0; });
         if (serverHas) {
           try { localStorage.setItem(KEY + '-local-backup', JSON.stringify(state)); } catch (e) {}
-          snap = makeSnap(st);
+          snap = makeSnap(st); saveSnap();
           state = fromServer(st);
           ensureCustomers();
         } else {
-          snap = { rows: {}, desserts: null, customers: null };
+          snap = { rows: {}, desserts: null, customers: null }; saveSnap();
         }
         cfg.init = true; saveCfg(); persist();
         render();
@@ -360,7 +371,7 @@ main{padding:14px 12px 110px}
     if (k === null) return;
     k = k.trim();
     if (!k) { toast('חסר מפתח'); return; }
-    snap = { rows: {}, desserts: null, customers: null };
+    snap = { rows: {}, desserts: null, customers: null }; saveSnap();
     cfg = { url: u, key: k, init: false };
     saveCfg(); start();
   }
