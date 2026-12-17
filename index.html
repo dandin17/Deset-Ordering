@@ -37,6 +37,10 @@ tr.cust td{background:#FFF8EC}
 .btn.ok{background:#2F6B2A}
 .btn.okl{background:#fff;color:#2F6B2A;border:1px solid #2F6B2A;padding:0 14px}
 .grp{margin-bottom:14px}
+.grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
+.paidtag{font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap}
+.btn.paybtn{background:#fff;color:#2F6B2A;border:1px dashed #2F6B2A;padding:0 12px;font-size:14px}
+.grp-h .hacts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .grp-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#F3E9E4;border-bottom:1px solid #E3D3CB}
 .grp-h .nm{font-size:17px;font-weight:700}.grp-h .ph{font-size:14px;color:#6B5A5C}
 .grp-f{display:flex;justify-content:space-between;padding:10px 14px;font-weight:700;border-top:1px solid #E3D3CB}
@@ -96,8 +100,24 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.1.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to APP_VERSION in order.html */
+  var APP_VERSION = '1.2.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
+
+  (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
+    try {
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (v) {
+          if (!v || !v.version || v.version === APP_VERSION) return;
+          var flag = 'reloaded-for-' + v.version;
+          if (sessionStorage.getItem(flag)) return;
+          sessionStorage.setItem(flag, '1');
+          var u = new URL(location.href);
+          u.searchParams.set('v', v.version);
+          location.replace(u.toString());
+        }).catch(function () {});
+    } catch (e) {}
+  })();
   var state = load();
   state.history = Array.isArray(state.history) ? state.history : [];
   ensureCustomers();
@@ -208,10 +228,10 @@ main{padding:14px 12px 110px}
   function normRow(o, batch, closedAt) {
     return { id: o.id, ref: o.ref || o.id, dessert: o.dessert || '', qty: num(o.qty), price: num(o.price),
       customer: o.customer || '', date: o.date || '', phone: o.phone || '', email: o.email || '',
-      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '' };
+      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '' };
   }
   function sigRow(r) {
-    return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt]);
+    return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '']);
   }
   function dList(list) { return list.map(function (d) { return { name: d.name, price: num(d.price) }; }); }
   function cList(list) { return list.map(function (c) { return { name: c.name || '', phone: c.phone || '', email: c.email || '' }; }); }
@@ -611,16 +631,31 @@ main{padding:14px 12px 110px}
         return cmpStr(x.name, y.name) || cmpStr(x.phone, y.phone);
       });
       groups.forEach(function (g) {
-        var card = el('div', { class: 'card grp' });
+        var allPaid = g.orders.every(function (o) { return o.paid === 'bit'; });
+        var card = el('div', { class: 'card grp' + (allPaid ? ' paid' : '') });
         var tot = g.orders.reduce(function (a, o) { return a + orderTotal(o); }, 0);
         var hb = el('button', { class: 'btn ok', text: 'סופק', 'aria-label': 'סופק - כל ההזמנה של ' + (g.name || 'לקוח ללא שם') });
         hb.onclick = function () {
           if (!confirm('להעביר את כל ההזמנה של ' + (g.name || 'הלקוח') + ' להיסטוריה?')) return;
           deliver(g.name, g.phone, null);
         };
+        var pb;
+        if (allPaid) {
+          pb = el('button', { class: 'btn paybtn', text: 'ביטול', 'aria-label': 'ביטול סימון שולם בביט' });
+          pb.onclick = function () {
+            if (!confirm('לבטל את הסימון "שולם בביט" של ' + (g.name || 'הלקוח') + '?')) return;
+            g.orders.forEach(function (o) { o.paid = ''; }); save(); render();
+          };
+        } else {
+          pb = el('button', { class: 'btn paybtn', text: 'סמן שולם בביט', 'aria-label': 'סימון שהלקוח שילם בביט את כל הסכום' });
+          pb.onclick = function () {
+            if (!confirm(money(tot) + ' שולם בביט על ידי ' + (g.name || 'הלקוח') + '?')) return;
+            g.orders.forEach(function (o) { o.paid = 'bit'; }); save(); render();
+          };
+        }
         card.appendChild(el('div', { class: 'grp-h' }, [
           el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone })]),
-          hb]));
+          el('div', { class: 'hacts' }, [allPaid ? el('span', { class: 'paidtag', text: 'שולם בביט' }) : null, pb, hb])]));
         var tbl = el('table', { class: 'ord' });
         var head = el('tr');
         ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });

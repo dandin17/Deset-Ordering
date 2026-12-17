@@ -53,8 +53,24 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.1.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to APP_VERSION in index.html */
+  var APP_VERSION = '1.2.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
+
+  (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
+    try {
+      fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (v) {
+          if (!v || !v.version || v.version === APP_VERSION) return;
+          var flag = 'reloaded-for-' + v.version;
+          if (sessionStorage.getItem(flag)) return;
+          sessionStorage.setItem(flag, '1');
+          var u = new URL(location.href);
+          u.searchParams.set('v', v.version);
+          location.replace(u.toString());
+        }).catch(function () {});
+    } catch (e) {}
+  })();
   var BIT_URL = 'https://www.bitpay.co.il/app/me/264866A1-D588-8B2E-DA38-5FEF60EAB06AB953'; // personal bit payment link (from the bit QR)
   var PKEY = 'dessert-customer-v1';
   var AKEY = 'dessert-api-v1';
