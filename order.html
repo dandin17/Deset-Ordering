@@ -3,44 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#7A2336">
+<meta name="theme-color" content="#B25E73">
 <title>הזמנת קינוחים</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#FBF7F4;color:#2B1E20;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px;-webkit-text-size-adjust:100%}
-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));background:#fff;border-bottom:1px solid #E3D3CB;position:sticky;top:0;z-index:5}
-h1{margin:0;font-size:19px;color:#7A2336}
+body{margin:0;background:#FBF1EC;color:#3E2A1E;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:16px;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));background:#fff;border-bottom:2px solid #D4B26A;position:sticky;top:0;z-index:5}
+h1{margin:0;font-size:19px;color:#B25E73}
 main{max-width:560px;margin:0 auto;padding:16px 14px 130px}
 button,input,select{font:inherit;color:inherit}
-.btn{min-height:48px;padding:0 20px;border:0;border-radius:8px;background:#7A2336;color:#fff;font-weight:500;cursor:pointer}
-.btn.sec{background:#fff;color:#4A2A2F;border:1px solid #D9C6BD}
+.btn{min-height:48px;padding:0 20px;border:0;border-radius:8px;background:#B25E73;color:#fff;font-weight:500;cursor:pointer}
+.btn.sec{background:#fff;color:#5C4030;border:1px solid #E2C9A6}
 .btn.sm{min-height:44px;padding:0 14px}
 .btn:disabled{opacity:.6}
-label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#4A2A2F;margin-bottom:14px}
-input,select{min-height:48px;padding:0 12px;border:1px solid #D9C6BD;border-radius:8px;background:#fff;width:100%}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#5C4030;margin-bottom:14px}
+input,select{min-height:48px;padding:0 12px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;width:100%}
 h2{margin:4px 0 12px;font-size:20px;font-weight:500}
-.hint{font-size:13px;color:#6B5A5C;line-height:1.5}
-.card{background:#fff;border:1px solid #E3D3CB;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
+.hint{font-size:13px;color:#7A6250;line-height:1.5}
+.card{background:#fff;border:1px solid #EBD7BC;border-radius:12px;padding:12px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:10px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .step{display:inline-flex;align-items:center;gap:6px}
-.step button{width:44px;height:44px;border:1px solid #D9C6BD;border-radius:8px;background:#fff;font-size:20px;cursor:pointer}
+.step button{width:44px;height:44px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;font-size:20px;cursor:pointer}
 .step input{width:60px;text-align:center;padding:0}
-.x{width:44px;height:44px;border:1px solid #D9C6BD;border-radius:8px;background:#fff;color:#A32D2D;font-size:20px;cursor:pointer}
-.bottom{position:fixed;bottom:0;left:0;right:0;background:#4A2A2F;color:#fff;padding:12px 16px max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6}
-.bottom .t small{display:block;font-size:12px;color:#E9D9D2}
+.x{width:44px;height:44px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;color:#A32D2D;font-size:20px;cursor:pointer}
+.bottom{position:fixed;bottom:0;left:0;right:0;background:#5C4030;color:#fff;padding:12px 16px max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6}
+.bottom .t small{display:block;font-size:12px;color:#EED9C5}
 .bottom .t b{font-size:22px}
-.bottom .btn{background:#fff;color:#7A2336;font-weight:700;min-width:140px}
+.bottom .btn{background:#fff;color:#B25E73;font-weight:700;min-width:140px}
 .err{color:#A32D2D;font-size:14px;min-height:20px}
 .ok{width:64px;height:64px;border-radius:50%;background:#E8F2E4;color:#2F6B2A;display:flex;align-items:center;justify-content:center;font-size:32px;margin:24px auto 12px}
 .center{text-align:center}
 .bit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;margin:6px 0 10px;border-radius:8px;background:#00C2D1;color:#06343A;font-weight:700;text-decoration:none;font-size:17px}
-.hist{background:#fff;border:1px solid #E3D3CB;border-radius:12px;padding:14px;margin-bottom:10px}
+.hist{background:#fff;border:1px solid #EBD7BC;border-radius:12px;padding:14px;margin-bottom:10px}
 .hist .h{display:flex;justify-content:space-between;font-weight:500;gap:8px}
-.hist .i{font-size:14px;color:#6B5A5C;margin-top:4px;line-height:1.5}
-#toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#2B1E20;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90%;text-align:center}
+.hist .i{font-size:14px;color:#7A6250;margin-top:4px;line-height:1.5}
+#toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:#3E2A1E;color:#fff;padding:10px 18px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90%;text-align:center}
 #toast.on{opacity:1}
 .card select{-webkit-appearance:none;appearance:none;height:64px;min-height:64px;font-size:24px;font-weight:500;padding:0 14px 0 40px;flex:1;border-width:1.5px;background:#fff url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%237A2336' stroke-width='2'/%3E%3C/svg%3E") no-repeat left 14px center}
-#ver{position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));text-align:center;z-index:7;pointer-events:none;font-size:11px;color:#6B5A5C;direction:rtl}
+#ver{position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));text-align:center;z-index:7;pointer-events:none;font-size:11px;color:#7A6250;direction:rtl}
 #ver.up{bottom:calc(80px + env(safe-area-inset-bottom))}
 </style>
 </head>
@@ -54,7 +54,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.4.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.6.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -122,12 +122,21 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); });
   }
-  function priceOf(n) {
-    var d = menu.filter(function (x) { return x.name === n; })[0];
-    return d ? d.price : 0;
+  function itemOf(n) { return menu.filter(function (x) { return x.name === n; })[0] || null; }
+  function priceOf(n) { var d = itemOf(n); return d ? d.price : 0; }
+  function pairOf(n) { var d = itemOf(n); return d ? num(d.pair) : 0; }
+  /* pair deal: every 2 units at the pair price, a leftover unit at the regular price */
+  function lineTotal(n, q) {
+    if (!n) return 0;
+    var p = priceOf(n), pr = pairOf(n); q = num(q);
+    return pr > 0 ? Math.floor(q / 2) * pr + (q % 2) * p : q * p;
+  }
+  function priceText(n) {
+    if (!n) return 'מחיר: -';
+    return 'מחיר: ' + money(priceOf(n)) + (pairOf(n) > 0 ? ' | 2 ב-' + money(pairOf(n)) : '');
   }
   function grand() {
-    return rows.reduce(function (a, r) { return a + (r.dessert ? priceOf(r.dessert) * num(r.qty) : 0); }, 0);
+    return rows.reduce(function (a, r) { return a + lineTotal(r.dessert, r.qty); }, 0);
   }
 
   function loadMenu() {
@@ -194,12 +203,12 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
   function rowCard(r, i) {
     var sel = el('select');
     sel.appendChild(el('option', { value: '', text: 'בחר קינוח' }));
-    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name })); });
+    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name + (num(d.pair) > 0 ? ' (2 ב-' + num(d.pair) + ')' : '') })); });
     sel.value = r.dessert;
     var qty = el('input', { type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', value: r.qty });
-    var tot = el('b', { text: money(r.dessert ? priceOf(r.dessert) * num(r.qty) : 0) });
-    var price = el('span', { class: 'hint', text: r.dessert ? 'מחיר: ' + money(priceOf(r.dessert)) : 'מחיר: -' });
-    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(r.dessert ? priceOf(r.dessert) * r.qty : 0); drawBottom(); }
+    var tot = el('b', { text: money(lineTotal(r.dessert, r.qty)) });
+    var price = el('span', { class: 'hint', text: priceText(r.dessert) });
+    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(lineTotal(r.dessert, r.qty)); drawBottom(); }
     qty.oninput = upd;
     qty.onchange = function () { upd(); qty.value = r.qty; };
     var minus = el('button', { 'aria-label': 'הפחתה', text: '-' });
