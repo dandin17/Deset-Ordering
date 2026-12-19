@@ -37,24 +37,19 @@ jobs:
           printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
           chmod 600 ~/.clasprc.json
 
-      # Pull the live project first so we keep its manifest (appsscript.json, web app
-      # access settings) and any file that exists only in the editor.
-      - name: Pull current project
+      # Pull the live project only to keep its manifest (appsscript.json: web app
+      # access settings). All code comes from this repo, so any other file in the
+      # live project (like the old "קוד.gs") is removed on push.
+      - name: Keep live manifest
         run: |
           mkdir -p /tmp/live
           cp apps-script/.clasp.json /tmp/live/.clasp.json
           cd /tmp/live && clasp pull
           echo "Files in the live project:"; ls -la /tmp/live
-
-      - name: Merge live-only files
-        run: |
-          for f in /tmp/live/*; do
-            name=$(basename "$f")
-            if [ ! -e "apps-script/$name" ]; then
-              echo "Keeping live file: $name"
-              cp "$f" "apps-script/$name"
-            fi
-          done
+          cd "$GITHUB_WORKSPACE"
+          if [ ! -e apps-script/appsscript.json ]; then
+            cp /tmp/live/appsscript.json apps-script/appsscript.json
+          fi
 
       - name: Push code
         working-directory: apps-script
