@@ -132,7 +132,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.6.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.6.5'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -1057,9 +1057,14 @@ main{padding:14px 12px 110px}
         renameDessert(d.name, v); save(); render();
       };
       var price = el('input', { type: 'number', min: '0', step: '0.5', inputmode: 'decimal', value: d.price || '', placeholder: '0' });
-      price.onchange = function () { d.price = num(price.value); save(); };
+      /* keep the value on every keystroke, so it is never lost if the field is left without a "change" event */
+      var saveT;
+      function later() { clearTimeout(saveT); saveT = setTimeout(save, 800); }
+      price.oninput = function () { d.price = num(price.value); later(); };
+      price.onchange = function () { d.price = num(price.value); clearTimeout(saveT); save(); };
       var pair = el('input', { type: 'number', min: '0', step: '0.5', inputmode: 'decimal', value: d.pair || '', placeholder: 'ללא', 'aria-label': 'מחיר ל-2 יחידות' });
-      pair.onchange = function () { d.pair = num(pair.value); save(); };
+      pair.oninput = function () { d.pair = num(pair.value); later(); };
+      pair.onchange = function () { d.pair = num(pair.value); clearTimeout(saveT); save(); };
       var del = el('button', { class: 'del', 'aria-label': 'מחיקת קינוח', text: '×' });
       del.onclick = function () {
         var used = state.orders.some(function (o) { return o.dessert === d.name; });
@@ -1125,6 +1130,9 @@ main{padding:14px 12px 110px}
   }
 
   function render() {
+    /* commit a field that is still being typed in: iPhone does not fire "change" when the screen is redrawn (e.g. switching tabs) */
+    var a = document.activeElement;
+    if (a && a.blur && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && document.getElementById('app').contains(a)) a.blur();
     renderNav(); fillLists();
     var app = document.getElementById('app'); app.textContent = '';
     if (tab === 'orders') renderOrders(app);
