@@ -54,7 +54,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.6.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.6.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -337,6 +337,8 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 
   render();
   if (view !== 'ident') loadMenu();
+  /* prices can change while the page sits open in the background: reload the menu when the customer comes back */
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && view === 'order' && API && !busy) loadMenu(); });
 })();
 </script>
 </body>

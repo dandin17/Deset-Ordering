@@ -132,7 +132,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.6.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.6.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -1011,8 +1011,10 @@ main{padding:14px 12px 110px}
     if (!confirm('לעדכן מחירים ומבצעים לפי המחירון? קינוחים חסרים יתווספו. קינוחים שלא במחירון יישארו, ואפשר לאפס את המחיר שלהם ל-0 כדי להסתיר אותם מלקוחות.')) return;
     var added = 0, changed = 0;
     PRICE_LIST.forEach(function (p) {
-      var d = findDessert(p[0]);
+      /* match names ignoring extra spaces and invisible marks, so an existing dessert is updated and not added twice */
+      var d = state.desserts.filter(function (x) { return cleanName(x.name) === p[0]; })[0];
       if (!d) { d = { name: p[0], price: 0, pair: 0 }; state.desserts.push(d); added++; }
+      else if (d.name !== p[0]) { renameDessert(d.name, p[0]); changed++; }
       if (num(d.price) !== p[1] || num(d.pair) !== p[2]) { d.price = p[1]; d.pair = p[2]; changed++; }
     });
     save(); render();
