@@ -34,6 +34,7 @@ td input,td select{width:100%;min-width:0;min-height:44px;font-size:16px;padding
 td input[type=number]{min-width:70px}
 td.tot{font-weight:700;white-space:nowrap}
 tr.cust td{background:#FFF8EC}
+.cnt-btn{min-height:40px;padding:0 10px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;color:#B25E73;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;width:100%}
 .btn.ok{background:#2F6B2A}
 .btn.okl{background:#fff;color:#2F6B2A;border:1px solid #2F6B2A;padding:0 14px}
 .grp{margin-bottom:14px}
@@ -99,15 +100,15 @@ main{padding:14px 12px 110px}
 .card table:not(.ord) td,.card table:not(.ord) th{padding:8px 6px}
 .custs thead{display:none}
 .custs,.custs tbody{display:block;width:100%}
-.custs tr{display:grid;grid-template-columns:1fr 1fr 44px 44px;gap:8px;align-items:center;padding:10px 12px;border-bottom:8px solid #FBF1EC}
+.custs tr{display:grid;grid-template-columns:1fr 1fr 44px 44px;gap:6px;align-items:center;padding:8px 10px;border-bottom:6px solid #FBF1EC}
 .custs tr:last-child{border-bottom:0}
-.card .custs td{padding:0;border:0;min-width:0}
+.card table.custs td{padding:0;border:0;min-width:0}
+.custs td input{min-height:40px}
 .custs td:nth-child(1){grid-column:1/3;grid-row:1}
 .custs td:nth-child(5){grid-column:3;grid-row:1}
 .custs td:nth-child(6){grid-column:4;grid-row:1}
 .custs td:nth-child(2){grid-column:1/3;grid-row:2}
 .custs td:nth-child(4){grid-column:3/5;grid-row:2;text-align:center;font-size:13px;color:#7A6250}
-.custs td.cnt:after{content:' הזמנות'}
 .custs td:nth-child(3){grid-column:1/5;grid-row:3}
 .card table:not(.ord) th{font-size:13px}
 .sum{padding:14px 16px;position:sticky;bottom:72px}
@@ -131,7 +132,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.6.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.6.2'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -646,6 +647,7 @@ main{padding:14px 12px 110px}
     return p2(t.getDate()) + '/' + p2(t.getMonth() + 1) + '/' + t.getFullYear() + ' ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ':' + p2(t.getSeconds());
   }
   var sortA = 'date', sortH = 'date';
+  var histCustomer = null; /* set from the customers tab: show only this customer's history */
   function keyOf(o) { return (o.customer || '') + '|' + (o.phone || ''); }
   function cmpStr(x, y) { return String(x || '').localeCompare(String(y || ''), 'he'); }
   function sortBox(cur, opts, onSel) {
@@ -668,6 +670,14 @@ main{padding:14px 12px 110px}
   }
   function renderHistory(app) {
     app.appendChild(el('div', { class: 'bar' }, [el('h2', { text: 'היסטוריית הזמנות' })]));
+    if (histCustomer !== null) {
+      var who = histCustomer;
+      var activeN = state.orders.filter(function (o) { return o.customer === who; }).length;
+      var clr = el('button', { class: 'btn sec', text: 'הצגת כל הלקוחות', style: 'min-height:36px;padding:0 12px' });
+      clr.onclick = function () { histCustomer = null; render(); };
+      app.appendChild(el('div', { class: 'note', style: 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px' }, [
+        el('span', { text: 'מסונן לפי: ' + who + (activeN ? ' (עוד ' + activeN + ' בהזמנות הפעילות)' : '') }), clr]));
+    }
     if (!state.history.length) {
       app.appendChild(el('div', { class: 'card' }, [el('div', { class: 'empty', text: 'עדיין אין היסטוריה. לוחצים על "סופק" בדף ההזמנות.' })]));
       return;
@@ -700,6 +710,7 @@ main{padding:14px 12px 110px}
       var shown = 0;
       entries().forEach(function (e) {
         var rows = e.orders.filter(function (o) {
+          if (histCustomer !== null && o.customer !== histCustomer) return false;
           if (!term) return true;
           return [o.customer, o.dessert, o.phone].join(' ').toLowerCase().indexOf(term) >= 0;
         });
@@ -762,7 +773,7 @@ main{padding:14px 12px 110px}
     var nav = document.getElementById('nav'); nav.textContent = '';
     [['orders', 'הזמנות'], ['history', 'היסטוריה'], ['desserts', 'קינוחים'], ['customers', 'לקוחות']].forEach(function (t) {
       var b = el('button', { text: t[1], class: tab === t[0] ? 'on' : '' });
-      b.onclick = function () { tab = t[0]; render(); };
+      b.onclick = function () { tab = t[0]; histCustomer = null; render(); };
       nav.appendChild(b);
     });
   }
@@ -1083,12 +1094,15 @@ main{padding:14px 12px 110px}
           state.customers = state.customers.filter(function (x) { return x !== c; });
           save(); render();
         };
+        var cntBtn = el('button', { class: 'cnt-btn', text: count + ' הזמנות', 'aria-label': 'הזמנות של ' + c.name });
+        cntBtn.onclick = function () { histCustomer = c.name; tab = 'history'; render(); window.scrollTo(0, 0); };
+        var cntCell = el('td', { class: 'cnt' }, [cntBtn]);
         var wab = el('button', { class: 'del', 'aria-label': 'שליחת קישור בוואטסאפ', text: 'WA', style: 'color:#1F7A3A;font-size:14px;font-weight:700' });
         wab.onclick = function () {
           if (!waPhone(c.phone)) { toast('אין טלפון ללקוח'); return; }
           sendWhatsapp(c.name, c.phone);
         };
-        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', null, [email]), el('td', { class: 'cnt', text: String(count) }), el('td', null, [wab]), el('td', null, [del])]));
+        body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [phone]), el('td', null, [email]), cntCell, el('td', null, [wab]), el('td', null, [del])]));
       });
       tbl.appendChild(body);
       card.appendChild(tbl);
