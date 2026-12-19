@@ -54,7 +54,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.6.2'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.6.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -135,6 +135,9 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     if (!n) return 'מחיר: -';
     return 'מחיר: ' + money(priceOf(n)) + (pairOf(n) > 0 ? ' | 2 ב-' + money(pairOf(n)) : '');
   }
+  /* units sold at the pair price: every full pair */
+  function dealQty(n, q) { return pairOf(n) > 0 ? Math.floor(num(q) / 2) * 2 : 0; }
+  function dealText(n, q) { var d = dealQty(n, q); return d ? 'כמות במבצע: ' + d : ''; }
   function grand() {
     return rows.reduce(function (a, r) { return a + lineTotal(r.dessert, r.qty); }, 0);
   }
@@ -207,8 +210,9 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     sel.value = r.dessert;
     var qty = el('input', { type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', value: r.qty });
     var tot = el('b', { text: money(lineTotal(r.dessert, r.qty)) });
-    var price = el('span', { class: 'hint', text: priceText(r.dessert) });
-    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(lineTotal(r.dessert, r.qty)); drawBottom(); }
+    var deal = el('span', { class: 'hint', style: 'display:block;color:#B25E73;font-weight:600', text: dealText(r.dessert, r.qty) });
+    var price = el('span', null, [el('span', { class: 'hint', style: 'display:block', text: priceText(r.dessert) }), deal]);
+    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(lineTotal(r.dessert, r.qty)); deal.textContent = dealText(r.dessert, r.qty); drawBottom(); }
     qty.oninput = upd;
     qty.onchange = function () { upd(); qty.value = r.qty; };
     var minus = el('button', { 'aria-label': 'הפחתה', text: '-' });
