@@ -1,0 +1,71 @@
+name: Deploy Apps Script (Code.gs)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps-script/**'
+      - '.github/workflows/deploy-apps-script.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-apps-script
+  cancel-in-progress: false
+
+env:
+  # Keep this ID so the web app URL used by index.html / order.html never changes.
+  DEPLOYMENT_ID: AKfycbzMwkovl0y5ULpBIp9NyBdgvxfJyCq3Yw_30K3lAB2ONv17QMne6IZudXub2CemUo2z
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Write clasp credentials
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then echo "Secret CLASPRC_JSON is missing"; exit 1; fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
+
+      # Pull the live project first so we keep its manifest (appsscript.json, web app
+      # access settings) and any file that exists only in the editor.
+      - name: Pull current project
+        run: |
+          mkdir -p /tmp/live
+          cp apps-script/.clasp.json /tmp/live/.clasp.json
+          cd /tmp/live && clasp pull
+          echo "Files in the live project:"; ls -la /tmp/live
+
+      - name: Merge live-only files
+        run: |
+          for f in /tmp/live/*; do
+            name=$(basename "$f")
+            if [ ! -e "apps-script/$name" ]; then
+              echo "Keeping live file: $name"
+              cp "$f" "apps-script/$name"
+            fi
+          done
+
+      - name: Push code
+        working-directory: apps-script
+        run: clasp push -f
+
+      - name: Deploy new version to the same web app URL
+        working-directory: apps-script
+        run: |
+          DESC="GitHub ${GITHUB_SHA::7} - $(git log -1 --pretty=%s | cut -c1-80)"
+          clasp deploy -i "$DEPLOYMENT_ID" -d "$DESC"
+
+      - name: Remove credentials
+        if: always()
+        run: rm -f ~/.clasprc.json
