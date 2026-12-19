@@ -1,0 +1,430 @@
+/**
+ * Dessert orders backend - Google Apps Script bound to a Google Sheet.
+ * Setup guide: README.md (same folder).
+ */
+
+// ===== SETTINGS: change these =====
+// ADMIN_KEY is NOT stored in this file (the code is public on GitHub).
+// Set it in the Apps Script editor: Project Settings > Script Properties > ADMIN_KEY.
+var SHOP_NAME = 'הזמנות קינוחים';                  // sender name and title in the confirmation email
+var NOTIFY_OWNER = false;                          // true = also email yourself on every customer order
+var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                                 // leave empty if the script was opened from the sheet (Extensions > Apps Script). If you created a separate script, paste the sheet id here (the long text between /d/ and /edit in the sheet address)
+// ==================================
+
+var COLS = {
+  Desserts: ['name', 'price', 'pair'],
+  Customers: ['name', 'phone', 'email'],
+  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair']
+};
+var TEXT_COLS = {
+  Desserts: ['name'],
+  Customers: ['name', 'phone', 'email'],
+  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid']
+};
+var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
+
+/** Run this once from the editor (Run > setup) to create the tabs and approve permissions. */
+function setup() {
+  ensureSheet_('Desserts');
+  ensureSheet_('Customers');
+  ensureSheet_('Orders');
+  if (readTable_('Desserts').length === 0) {
+    writeTable_('Desserts', DEFAULT_DESSERTS.map(function (n) { return { name: n, price: 0 }; }));
+  }
+  Logger.log('Ready. Set prices in the Desserts tab (a dessert with price 0 is hidden from customers).');
+}
+
+function doGet(e) {
+  return handle_((e && e.parameter) || {});
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse(e.postData.contents); } catch (err) { body = {}; }
+  return handle_(body);
+}
+
+function handle_(p) {
+  var out;
+  try {
+    switch (p.action) {
+      case 'menu': out = { ok: true, desserts: menu_() }; break;
+      case 'order': out = placeOrder_(p); break;
+      case 'history': out = history_(p); break;
+      case 'bitPaid': out = bitPaid_(p); break;
+      case 'sync': checkKey_(p); out = sync_(p); break;
+      default: out = { ok: false, error: 'unknown action' };
+    }
+  } catch (err) {
+    out = { ok: false, error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function adminKey_() {
+  return String(PropertiesService.getScriptProperties().getProperty('ADMIN_KEY') || '').trim();
+}
+
+function checkKey_(p) {
+  var adminKey = adminKey_();
+  if (!adminKey) throw new Error('ADMIN_KEY script property is not set');
+  if (!p.key || String(p.key) !== adminKey) throw new Error('unauthorized');
+}
+
+// ---------- sheet helpers ----------
+function ss_() { return SHEET_ID ? SpreadsheetApp.openById(SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet(); }
+
+function ensureSheet_(name) {
+  var ss = ss_();
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    var cols = COLS[name];
+    TEXT_COLS[name].forEach(function (c) {
+      sh.getRange(1, cols.indexOf(c) + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+    });
+    sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  } else {
+    var need = COLS[name];
+    if (sh.getMaxColumns() < need.length) sh.insertColumnsAfter(sh.getMaxColumns(), need.length - sh.getMaxColumns());
+    if (String(sh.getRange(1, need.length).getValue()) !== need[need.length - 1]) {
+      sh.getRange(1, 1, 1, need.length).setValues([need]).setFontWeight('bold');
+      TEXT_COLS[name].forEach(function (c) {
+        sh.getRange(1, need.indexOf(c) + 1, sh.getMaxRows(), 1).setNumberFormat('@');
+      });
+    }
+  }
+  return sh;
+}
+
+function readTable_(name) {
+  var sh = ensureSheet_(name);
+  var cols = COLS[name];
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  var tz = Session.getScriptTimeZone();
+  var vals = sh.getRange(2, 1, n, cols.length).getValues();
+  return vals.filter(function (r) { return r.join('') !== ''; }).map(function (r) {
+    var o = {};
+    cols.forEach(function (c, i) {
+      var v = r[i];
+      if (v instanceof Date) v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+      o[c] = v;
+    });
+    return o;
+  });
+}
+
+function writeTable_(name, objs) {
+  var sh = ensureSheet_(name);
+  var cols = COLS[name];
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, cols.length).clearContent();
+  if (!objs.length) return;
+  var vals = objs.map(function (o) {
+    return cols.map(function (c) { var v = o[c]; return v == null ? '' : v; });
+  });
+  sh.getRange(2, 1, vals.length, cols.length).setValues(vals);
+}
+
+function appendOrders_(rows) {
+  var sh = ensureSheet_('Orders');
+  var cols = COLS.Orders;
+  var vals = rows.map(function (o) {
+    return cols.map(function (c) { var v = o[c]; return v == null ? '' : v; });
+  });
+  sh.getRange(sh.getLastRow() + 1, 1, vals.length, cols.length).setValues(vals);
+}
+
+function str_(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }
+function num_(v) { var n = Number(v); return isFinite(n) && n >= 0 ? n : 0; }
+function validEmail_(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+function phoneKey_(s) {
+  var d = String(s || '').replace(/\D/g, '');
+  if (d.indexOf('972') === 0) d = '0' + d.slice(3);
+  return d;
+}
+function esc_(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Line total with the pair deal: every 2 units cost `pair`, a leftover unit costs `price`. pair 0 = no deal. */
+function lineTotal_(qty, price, pair) {
+  qty = num_(qty); price = num_(price); pair = num_(pair);
+  return pair > 0 ? Math.floor(qty / 2) * pair + (qty % 2) * price : qty * price;
+}
+
+function readDesserts_() {
+  return readTable_('Desserts').map(function (d) { return { name: String(d.name), price: num_(d.price), pair: num_(d.pair) }; });
+}
+
+function readOrders_() {
+  return readTable_('Orders').map(function (o) {
+    o.qty = num_(o.qty);
+    o.price = num_(o.price);
+    o.pair = num_(o.pair);
+    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
+    return o;
+  });
+}
+
+/** Menu shown to customers: only desserts with a price above 0. */
+function menu_() {
+  return readDesserts_().filter(function (d) { return d.price > 0; });
+}
+
+function cleanOrder_(o) {
+  var id = str_(o.id, 60);
+  return {
+    id: id,
+    ref: str_(o.ref, 60) || id,
+    dessert: str_(o.dessert, 100),
+    qty: Math.min(num_(o.qty), 100000),
+    price: Math.min(num_(o.price), 1000000),
+    customer: str_(o.customer, 80),
+    date: str_(o.date, 20),
+    phone: str_(o.phone, 30),
+    email: str_(o.email, 120).toLowerCase(),
+    source: str_(o.source, 20) || 'owner',
+    batch: str_(o.batch, 60),
+    closedAt: str_(o.closedAt, 40),
+    created: str_(o.created, 40),
+    paid: str_(o.paid, 10),
+    pair: Math.min(num_(o.pair), 1000000)
+  };
+}
+
+/** One customer record per name + phone: names compared without extra spaces, phones by digits only. */
+function nameKey_(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function sameCustomer_(c, name, phone) {
+  if (nameKey_(c.name) !== nameKey_(name)) return false;
+  var a = phoneKey_(c.phone), b = phoneKey_(phone);
+  return !a || !b || a === b;
+}
+function readCustomers_() {
+  var out = [];
+  readTable_('Customers').forEach(function (c) {
+    c = { name: String(c.name || '').trim().replace(/\s+/g, ' '), phone: String(c.phone || ''), email: String(c.email || '') };
+    var f = null;
+    out.forEach(function (x) { if (!f && sameCustomer_(x, c.name, c.phone)) f = x; });
+    if (!f) { out.push(c); return; }
+    if (!f.phone && c.phone) f.phone = c.phone;
+    if (!f.email && c.email) f.email = c.email;
+  });
+  return out;
+}
+
+function upsertCustomer_(name, phone, email) {
+  var list = readCustomers_();
+  name = String(name || '').trim().replace(/\s+/g, ' ');
+  var found = null;
+  list.forEach(function (c) { if (!found && sameCustomer_(c, name, phone)) found = c; });
+  if (found) {
+    if (!found.phone && phone) found.phone = phone;
+    if (email) found.email = email;
+  } else {
+    list.push({ name: name, phone: phone, email: email });
+  }
+  writeTable_('Customers', list);
+}
+
+/** Make sure every customer that appears in Orders also exists in Customers (once), and drop duplicates. */
+function ensureCustomersFromOrders_() {
+  var before = readTable_('Customers').length;
+  var list = readCustomers_();
+  var added = list.length !== before;
+  readOrders_().forEach(function (o) {
+    var n = String(o.customer || '').trim().replace(/\s+/g, ' ');
+    if (!n) return;
+    var found = null;
+    list.forEach(function (c) { if (!found && sameCustomer_(c, n, o.phone)) found = c; });
+    if (!found) { list.push({ name: n, phone: String(o.phone || ''), email: String(o.email || '').toLowerCase() }); added = true; return; }
+    if (!found.phone && o.phone) { found.phone = String(o.phone); added = true; }
+    if (!found.email && o.email) { found.email = String(o.email).toLowerCase(); added = true; }
+  });
+  if (added) writeTable_('Customers', list);
+}
+
+// ---------- customer actions ----------
+function placeOrder_(p) {
+  var c = p.customer || {};
+  var name = str_(c.name, 80);
+  var phone = str_(c.phone, 30);
+  var email = str_(c.email, 120).toLowerCase();
+  if (!name) throw new Error('חסר שם');
+  if (phoneKey_(phone).length < 9) throw new Error('טלפון לא תקין');
+  if (email && !validEmail_(email)) throw new Error('אימייל לא תקין');
+  var items = Array.isArray(p.items) ? p.items.slice(0, 40) : [];
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var menu = {};
+    var pairs = {};
+    menu_().forEach(function (d) { menu[d.name] = d.price; pairs[d.name] = d.pair; });
+    var merged = {};
+    var order = [];
+    items.forEach(function (it) {
+      var dn = str_(it && it.dessert, 100);
+      var q = Math.floor(Number(it && it.qty));
+      if (!Object.prototype.hasOwnProperty.call(menu, dn) || !(q >= 1)) return;
+      if (!Object.prototype.hasOwnProperty.call(merged, dn)) { merged[dn] = 0; order.push(dn); }
+      merged[dn] = Math.min(merged[dn] + q, 99);
+    });
+    if (!order.length) throw new Error('לא נבחרו קינוחים');
+
+    var ref = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    var now = new Date();
+    var date = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+    var created = now.toISOString();
+    var total = 0;
+    var lines = order.map(function (dn, i) {
+      var t = lineTotal_(merged[dn], menu[dn], pairs[dn]);
+      total += t;
+      return { dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn], total: t, row: {
+        id: ref + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
+        customer: name, date: date, phone: phone, email: email, source: 'customer',
+        batch: '', closedAt: '', created: created } };
+    });
+    appendOrders_(lines.map(function (l) { return l.row; }));
+    upsertCustomer_(name, phone, email);
+
+    var emailSent = false;
+    if (email) {
+      try { sendConfirmation_(email, name, ref, date, lines, total); emailSent = true; } catch (e) { emailSent = false; }
+    }
+    if (NOTIFY_OWNER) {
+      try { sendOwnerNotice_(name, phone, ref, lines, total); } catch (e) { /* ignore */ }
+    }
+    return {
+      ok: true, ref: ref, date: date, total: total, emailSent: emailSent,
+      items: lines.map(function (l) { return { dessert: l.dessert, qty: l.qty, price: l.price, pair: l.pair, total: l.total }; })
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Customer pressed the bit button after ordering: mark that order (matched by ref + phone) as paid by bit. */
+function bitPaid_(p) {
+  var ref = str_(p.ref, 60), pk = phoneKey_(p.phone);
+  if (!ref || !pk) return { ok: false, error: 'missing ref or phone' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var rows = readOrders_(), hit = 0;
+    rows.forEach(function (r) {
+      if (r.ref === ref && phoneKey_(r.phone) === pk) { r.paid = 'bit'; hit++; }
+    });
+    if (hit) writeTable_('Orders', rows);
+    return { ok: true, marked: hit };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function history_(p) {
+  var pk = phoneKey_(p.phone);
+  var em = str_(p.email, 120).toLowerCase();
+  if (pk.length < 9) throw new Error('טלפון לא תקין');
+  var groups = {};
+  var list = [];
+  readOrders_().forEach(function (o) {
+    if (phoneKey_(o.phone) !== pk) return;
+    if (o.email && o.email.toLowerCase() !== em) return;
+    var key = o.ref || o.id;
+    if (!groups[key]) {
+      groups[key] = { ref: key, date: o.date, created: o.created, items: [], total: 0 };
+      list.push(groups[key]);
+    }
+    var t = lineTotal_(o.qty, o.price, o.pair);
+    groups[key].items.push({ dessert: o.dessert, qty: o.qty, price: o.price, total: t });
+    groups[key].total += t;
+  });
+  list.sort(function (a, b) { return String(b.created || b.date).localeCompare(String(a.created || a.date)); });
+  return { ok: true, orders: list.slice(0, 50) };
+}
+
+function itemsTable_(lines) {
+  var rows = lines.map(function (l) {
+    return '<tr><td style="padding:6px 10px;border-bottom:1px solid #eee">' + esc_(l.dessert) +
+      '</td><td style="padding:6px 10px;border-bottom:1px solid #eee">' + l.qty +
+      '</td><td style="padding:6px 10px;border-bottom:1px solid #eee">' + l.price + ' ₪' + (l.pair > 0 ? ' (2 ב-' + l.pair + ' ₪)' : '') +
+      '</td><td style="padding:6px 10px;border-bottom:1px solid #eee"><b>' + l.total + ' ₪</b></td></tr>';
+  }).join('');
+  return '<table style="border-collapse:collapse;width:100%;text-align:right"><tr style="background:#F3E9E4">' +
+    '<th style="padding:6px 10px">קינוח</th><th style="padding:6px 10px">כמות</th>' +
+    '<th style="padding:6px 10px">מחיר</th><th style="padding:6px 10px">סה"כ</th></tr>' + rows + '</table>';
+}
+
+function sendConfirmation_(email, name, ref, date, lines, total) {
+  var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
+    '<h2 style="color:#7A2336">' + esc_(SHOP_NAME) + '</h2>' +
+    '<p>שלום ' + esc_(name) + ', ההזמנה שלך התקבלה.</p>' +
+    '<p>מספר הזמנה: <b>' + esc_(ref) + '</b><br>תאריך: ' + esc_(String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1')) + '</p>' +
+    itemsTable_(lines) +
+    '<p style="font-size:18px"><b>סה"כ לתשלום: ' + total + ' ₪</b></p>' +
+    '<p style="color:#666;font-size:13px">מייל זה נשלח אוטומטית.</p></div>';
+  MailApp.sendEmail({ to: email, subject: SHOP_NAME + ' - אישור הזמנה ' + ref, htmlBody: html, name: SHOP_NAME });
+}
+
+function sendOwnerNotice_(name, phone, ref, lines, total) {
+  var html = '<div dir="rtl" style="font-family:Arial,sans-serif"><p>הזמנה חדשה מ-' + esc_(name) + ' (' + esc_(phone) + ')</p>' +
+    itemsTable_(lines) + '<p><b>סה"כ: ' + total + ' ₪</b></p></div>';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'הזמנה חדשה ' + ref, htmlBody: html, name: SHOP_NAME });
+}
+
+// ---------- owner sync ----------
+function state_() {
+  return {
+    desserts: readDesserts_(),
+    customers: readCustomers_(),
+    orders: readOrders_()
+  };
+}
+
+function sync_(p) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (Array.isArray(p.desserts)) {
+      writeTable_('Desserts', p.desserts.slice(0, 300).map(function (d) {
+        return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair) };
+      }).filter(function (d) { return d.name; }));
+    }
+    if (Array.isArray(p.customers)) {
+      writeTable_('Customers', p.customers.slice(0, 5000).map(function (c) {
+        return { name: str_(c.name, 80), phone: str_(c.phone, 30), email: str_(c.email, 120).toLowerCase() };
+      }).filter(function (c) { return c.name || c.phone; }));
+    }
+    var upsert = Array.isArray(p.upsert) ? p.upsert : [];
+    var remove = Array.isArray(p.remove) ? p.remove : [];
+    if (upsert.length || remove.length) {
+      var rows = readOrders_();
+      var idx = {};
+      rows.forEach(function (r, i) { idx[r.id] = i; });
+      upsert.forEach(function (o) {
+        var r = cleanOrder_(o || {});
+        if (!r.id) return;
+        if (Object.prototype.hasOwnProperty.call(idx, r.id)) {
+          var old = rows[idx[r.id]];
+          r.created = old.created || r.created || new Date().toISOString();
+          rows[idx[r.id]] = r;
+        } else {
+          r.created = r.created || new Date().toISOString();
+          idx[r.id] = rows.length;
+          rows.push(r);
+        }
+      });
+      var rm = {};
+      remove.forEach(function (id) { rm[String(id)] = 1; });
+      rows = rows.filter(function (r) { return !rm[r.id]; });
+      writeTable_('Orders', rows);
+    }
+    ensureCustomersFromOrders_();
+    return { ok: true, state: state_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
