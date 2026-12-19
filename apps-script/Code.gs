@@ -110,6 +110,7 @@ function readTable_(name) {
     cols.forEach(function (c, i) {
       var v = r[i];
       if (v instanceof Date) v = Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+      if (c === 'phone' && typeof v === 'number') v = '0' + String(v);
       o[c] = v;
     });
     return o;
@@ -125,7 +126,16 @@ function writeTable_(name, objs) {
   var vals = objs.map(function (o) {
     return cols.map(function (c) { var v = o[c]; return v == null ? '' : v; });
   });
+  textFormat_(sh, name, 2, vals.length);
   sh.getRange(2, 1, vals.length, cols.length).setValues(vals);
+}
+
+/** Keep text columns (phone, names...) as plain text so Sheets does not drop a phone's leading 0. */
+function textFormat_(sh, name, row, count) {
+  var cols = COLS[name];
+  TEXT_COLS[name].forEach(function (c) {
+    sh.getRange(row, cols.indexOf(c) + 1, count, 1).setNumberFormat('@');
+  });
 }
 
 function appendOrders_(rows) {
@@ -134,16 +144,24 @@ function appendOrders_(rows) {
   var vals = rows.map(function (o) {
     return cols.map(function (c) { var v = o[c]; return v == null ? '' : v; });
   });
-  sh.getRange(sh.getLastRow() + 1, 1, vals.length, cols.length).setValues(vals);
+  var start = sh.getLastRow() + 1;
+  textFormat_(sh, 'Orders', start, vals.length);
+  sh.getRange(start, 1, vals.length, cols.length).setValues(vals);
 }
 
 function str_(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 200); }
 function num_(v) { var n = Number(v); return isFinite(n) && n >= 0 ? n : 0; }
 function validEmail_(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s); }
+/** Phone compare key: digits only, 972 prefix -> 0, and a lost leading 0 (sheet turned it into a number) is put back. */
 function phoneKey_(s) {
-  var d = String(s || '').replace(/\D/g, '');
-  if (d.indexOf('972') === 0) d = '0' + d.slice(3);
+  var d = String(s == null ? '' : s).replace(/\D/g, '');
+  if (d.indexOf('972') === 0) d = d.slice(3);
+  if (d && d.charAt(0) !== '0') d = '0' + d;
   return d;
+}
+/** Invisible direction marks (often pasted from WhatsApp) break name matching. */
+function cleanName_(n) {
+  return String(n == null ? '' : n).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
 }
 function esc_(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -182,7 +200,7 @@ function cleanOrder_(o) {
     dessert: str_(o.dessert, 100),
     qty: Math.min(num_(o.qty), 100000),
     price: Math.min(num_(o.price), 1000000),
-    customer: str_(o.customer, 80),
+    customer: cleanName_(o.customer).slice(0, 80),
     date: str_(o.date, 20),
     phone: str_(o.phone, 30),
     email: str_(o.email, 120).toLowerCase(),
@@ -196,7 +214,7 @@ function cleanOrder_(o) {
 }
 
 /** One customer record per name + phone: names compared without extra spaces, phones by digits only. */
-function nameKey_(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+function nameKey_(n) { return cleanName_(n).toLowerCase(); }
 function sameCustomer_(c, name, phone) {
   if (nameKey_(c.name) !== nameKey_(name)) return false;
   var a = phoneKey_(c.phone), b = phoneKey_(phone);
@@ -205,7 +223,8 @@ function sameCustomer_(c, name, phone) {
 function readCustomers_() {
   var out = [];
   readTable_('Customers').forEach(function (c) {
-    c = { name: String(c.name || '').trim().replace(/\s+/g, ' '), phone: String(c.phone || ''), email: String(c.email || '') };
+    c = { name: cleanName_(c.name), phone: String(c.phone == null ? '' : c.phone), email: String(c.email || '') };
+    if (!c.name && !c.phone) return;
     var f = null;
     out.forEach(function (x) { if (!f && sameCustomer_(x, c.name, c.phone)) f = x; });
     if (!f) { out.push(c); return; }
@@ -217,7 +236,7 @@ function readCustomers_() {
 
 function upsertCustomer_(name, phone, email) {
   var list = readCustomers_();
-  name = String(name || '').trim().replace(/\s+/g, ' ');
+  name = cleanName_(name);
   var found = null;
   list.forEach(function (c) { if (!found && sameCustomer_(c, name, phone)) found = c; });
   if (found) {
@@ -235,7 +254,7 @@ function ensureCustomersFromOrders_() {
   var list = readCustomers_();
   var added = list.length !== before;
   readOrders_().forEach(function (o) {
-    var n = String(o.customer || '').trim().replace(/\s+/g, ' ');
+    var n = cleanName_(o.customer);
     if (!n) return;
     var found = null;
     list.forEach(function (c) { if (!found && sameCustomer_(c, n, o.phone)) found = c; });
@@ -249,7 +268,7 @@ function ensureCustomersFromOrders_() {
 // ---------- customer actions ----------
 function placeOrder_(p) {
   var c = p.customer || {};
-  var name = str_(c.name, 80);
+  var name = cleanName_(c.name).slice(0, 80);
   var phone = str_(c.phone, 30);
   var email = str_(c.email, 120).toLowerCase();
   if (!name) throw new Error('חסר שם');
