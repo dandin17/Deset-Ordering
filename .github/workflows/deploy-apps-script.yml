@@ -59,7 +59,17 @@ jobs:
         working-directory: apps-script
         run: |
           DESC="GitHub ${GITHUB_SHA::7} - $(git log -1 --pretty=%s | cut -c1-80)"
-          clasp deploy -i "$DEPLOYMENT_ID" -d "$DESC"
+          clasp deploy -i "$DEPLOYMENT_ID" -d "$DESC" | tee /tmp/deploy.txt
+          VER=$(grep -o '@[0-9]*' /tmp/deploy.txt | tail -1 | tr -d @)
+          # Any other versioned web app deployment (an older URL still saved in a phone or a
+          # customer link) is moved to the same new version, so every URL runs the latest code.
+          clasp list-deployments | tee /tmp/deployments.txt
+          grep -E '^- AKfy' /tmp/deployments.txt | grep -v '@HEAD' | awk '{print $2}' | while read -r ID; do
+            if [ "$ID" != "$DEPLOYMENT_ID" ]; then
+              echo "Updating other deployment $ID"
+              clasp deploy -i "$ID" -V "$VER" -d "$DESC" || echo "Could not update $ID"
+            fi
+          done
 
       - name: Remove credentials
         if: always()
