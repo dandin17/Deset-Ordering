@@ -147,9 +147,21 @@ main{padding:14px 12px 110px}
           sessionStorage.setItem(flag, '1');
           var u = new URL(location.href);
           u.searchParams.set('v', v.version);
-          location.replace(u.toString());
+          reloadWhenSaved(u.toString());
         }).catch(function () { if (manual) toast('לא ניתן לבדוק גרסה חדשה'); });
     } catch (e) {}
+  }
+  /* never reload for a new version while local edits are still on their way to the server */
+  function reloadWhenSaved(url) {
+    var tries = 0;
+    (function wait() {
+      var pending = false;
+      try { pending = remote() && (syncing || !!computeOps()); } catch (e) {}
+      if (pending && tries === 0) { try { if (!syncing) push(true); } catch (e) {} }
+      if (pending && tries++ < 40) { setTimeout(wait, 500); return; }
+      if (pending) { toast('יש שינויים שעוד לא נשמרו בשרת, הגרסה החדשה תיטען אחר כך'); return; }
+      location.replace(url);
+    })();
   }
   checkUpdate(false);
   var state = load();
