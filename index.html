@@ -69,9 +69,11 @@ tr.cust td{background:#FFF8EC}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
 .ono{font-size:13px;font-weight:600;color:#5C4030;margin-top:2px}
-.avail{margin-top:6px;min-height:40px;width:100%;border:1px solid #2F6B2A;border-radius:8px;background:#fff;color:#2F6B2A;font-size:14px;font-weight:600;cursor:pointer}
+.avail{min-height:44px;width:100%;border:1px solid #2F6B2A;border-radius:8px;background:#fff;color:#2F6B2A;font-size:14px;font-weight:600;cursor:pointer}
 .avail.off{border-color:#A32D2D;background:#A32D2D;color:#fff}
 tr.off td{background:#F9ECEA}
+.card table tr.dtop td{border-bottom:0;padding-bottom:0}
+.card table tr.dav td{padding-top:6px;padding-bottom:12px}
 .mailtag{font-size:13px;color:#2F6B2A;margin-top:2px}.mailtag.wait{color:#9A5B00}
 .bitpay{display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;padding:14px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#00C2D1,#0096B4);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(0,150,180,.3);text-align:right;font:inherit}
 .bitpay:active{transform:scale(.98)}
@@ -169,7 +171,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.8.6'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.8.7'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -1216,7 +1218,8 @@ main{padding:14px 12px 110px}
         save(); render();
         toast(d.off ? d.name + ' סומן כאזל זמנית' : d.name + ' חזר להיות זמין');
       };
-      body.appendChild(el('tr', { class: num(d.off) ? 'off' : '' }, [el('td', null, [name, av]), el('td', null, [price]), el('td', null, [pair]), el('td', null, [del])]));
+      body.appendChild(el('tr', { class: 'dtop' + (num(d.off) ? ' off' : '') }, [el('td', null, [name]), el('td', null, [price]), el('td', null, [pair]), el('td', null, [del])]));
+      body.appendChild(el('tr', { class: 'dav' + (num(d.off) ? ' off' : '') }, [el('td', { colspan: '4' }, [av])])); /* full width, under all the fields */
     });
     tbl.appendChild(body);
     app.appendChild(el('div', { class: 'card' }, [tbl]));
