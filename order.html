@@ -64,7 +64,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.9.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.9.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -273,8 +273,8 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
   function rowCard(r, i) {
     var sel = el('select');
     sel.appendChild(el('option', { value: '', text: 'בחר קינוח' }));
-    /* the deal is shown in the open list; the chosen dessert shows only its name, the price line below has the deal */
-    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name + (num(d.pair) > 0 && d.name !== r.dessert ? ' (2 ב-' + num(d.pair) + ')' : '') })); });
+    /* names only: the deal shows below once a dessert is chosen (price line and reminder) */
+    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name })); });
     soldOut.forEach(function (n) { sel.appendChild(el('option', { value: '', disabled: '', text: n + ' - אזל זמנית' })); });
     sel.value = r.dessert;
     var qty = el('input', { type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', value: r.qty });
