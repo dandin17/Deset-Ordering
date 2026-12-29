@@ -56,6 +56,8 @@ function handle_(p) {
       case 'history': out = history_(p); break;
       case 'bitPaid': out = bitPaid_(p); break;
       case 'sync': checkKey_(p); out = sync_(p); break;
+      case 'mailSet': checkKey_(p); out = mailSet_(p); break;
+      case 'mailTest': checkKey_(p); out = mailTest_(); break;
       default: out = { ok: false, error: 'unknown action' };
     }
   } catch (err) {
@@ -469,15 +471,46 @@ function ownerEmail_() {
     Session.getEffectiveUser().getEmail();
 }
 
+/** Shown only in the admin page (needs the admin key): where order mails go, and which account sends them. */
+function mailInfo_() {
+  var from = '', to = '';
+  try { from = Session.getEffectiveUser().getEmail(); } catch (e) { from = ''; }
+  try { to = ownerEmail_(); } catch (e) { to = ''; }
+  return { to: to, from: from };
+}
+
+/** Admin: change where order mails go. Empty = back to the account that runs the script. */
+function mailSet_(p) {
+  var to = str_(p.to, 120).toLowerCase();
+  if (to && !validEmail_(to)) throw new Error('אימייל לא תקין');
+  var props = PropertiesService.getScriptProperties();
+  if (to) props.setProperty('OWNER_EMAIL', to); else props.deleteProperty('OWNER_EMAIL');
+  return { ok: true, mail: mailInfo_() };
+}
+
+/** Admin: send a test mail now. A send error goes back to the page through handle_. */
+function mailTest_() {
+  var info = mailInfo_();
+  if (!info.to) throw new Error('לא הוגדרה כתובת');
+  MailApp.sendEmail({
+    to: info.to,
+    subject: 'בדיקת מייל - ' + SHOP_NAME,
+    htmlBody: '<div dir="rtl" style="font-family:Arial,sans-serif">זהו מייל בדיקה ממערכת ההזמנות. מיילים על הזמנות חדשות יגיעו לכתובת הזו.</div>',
+    name: SHOP_NAME
+  });
+  return { ok: true, mail: info };
+}
+
 /**
- * Orders 'mailed' column: 'pending' = owner mail not sent yet, a date = sent at that time (never sent again),
+ * Orders 'mailed' column: 'pending' = owner mail not sent yet, 'date | address' = sent then to that address (never sent again),
  * empty = no mail needed (orders typed by the owner, and orders from before this column existed).
  * Call only while holding the script lock, so the same order can not be mailed twice in parallel.
  */
 function notifyOwnerOnce_(name, phone, email, ref, date, lines, total) {
   try {
-    sendOwnerNotice_(name, phone, email, ref, date, lines, total);
-    markMailed_(ref);
+    var to = ownerEmail_();
+    sendOwnerNotice_(to, name, phone, email, ref, date, lines, total);
+    markMailed_(ref, to);
     return true;
   } catch (e) {
     console.error('owner notice failed for ' + ref + ': ' + e);
@@ -485,11 +518,11 @@ function notifyOwnerOnce_(name, phone, email, ref, date, lines, total) {
   }
 }
 
-function markMailed_(ref) {
+function markMailed_(ref, to) {
   var sh = ensureSheet_('Orders');
   var n = sh.getLastRow() - 1;
   if (n < 1) return;
-  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss') + ' | ' + to;
   var refs = sh.getRange(2, COLS.Orders.indexOf('ref') + 1, n, 1).getValues();
   var col = COLS.Orders.indexOf('mailed') + 1;
   refs.forEach(function (r, i) {
@@ -518,7 +551,7 @@ function retryOwnerMails_() {
   }
 }
 
-function sendOwnerNotice_(name, phone, email, ref, date, lines, total) {
+function sendOwnerNotice_(to, name, phone, email, ref, date, lines, total) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
   var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
     '<h2 style="color:#7A2336">הזמנה חדשה</h2>' +
@@ -528,7 +561,7 @@ function sendOwnerNotice_(name, phone, email, ref, date, lines, total) {
     '<p><b>פרטי ההזמנה</b><br>מספר הזמנה: ' + esc_(ref) + '<br>תאריך: ' + esc_(when) + '</p>' +
     itemsTable_(lines) +
     '<p style="font-size:18px"><b>סה"כ: ' + total + ' ₪</b></p></div>';
-  var msg = { to: ownerEmail_(), subject: 'הזמנה חדשה מ-' + name + ' - ' + total + ' ₪ (' + ref + ')', htmlBody: html, name: SHOP_NAME };
+  var msg = { to: to, subject: 'הזמנה חדשה מ-' + name + ' - ' + total + ' ₪ (' + ref + ')', htmlBody: html, name: SHOP_NAME };
   if (email) msg.replyTo = email;
   MailApp.sendEmail(msg);
 }
@@ -583,7 +616,7 @@ function sync_(p) {
     }
     ensureCustomersFromOrders_();
     retryOwnerMails_();
-    return { ok: true, state: state_() };
+    return { ok: true, state: state_(), mail: mailInfo_() };
   } finally {
     lock.releaseLock();
   }

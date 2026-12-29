@@ -42,6 +42,7 @@ tr.cust td{background:#FFF8EC}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
 .ono{font-size:13px;font-weight:600;color:#5C4030;margin-top:2px}
 .mailtag{font-size:13px;color:#2F6B2A;margin-top:2px}.mailtag.wait{color:#9A5B00}
+.mailto{font-size:12px;color:#7A6250;text-align:right;word-break:break-all}
 .bitpay{display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;padding:14px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#00C2D1,#0096B4);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(0,150,180,.3);text-align:right;font:inherit}
 .bitpay:active{transform:scale(.98)}
 .bitpay .bp-ic{width:52px;height:52px;border-radius:12px;background:#fff;color:#0096B4;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:Arial,sans-serif}
@@ -134,7 +135,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.8.2'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.8.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -507,6 +508,7 @@ main{padding:14px 12px 110px}
     api(body).then(function (res) {
       syncing = false;
       if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      setMail(res.mail);
       applyServer(res.state, ops);
       setStatus('ok');
       if (again) { again = false; push(false); }
@@ -514,6 +516,44 @@ main{padding:14px 12px 110px}
       syncing = false; again = false;
       setStatus('error', e && e.message === 'unauthorized' ? 'מפתח ניהול שגוי' : (e && e.message) || '');
     });
+  }
+  var mail = null; /* { to, from } from the server: where order mails go, and which account sends them */
+  function setMail(m) { /* redraw only on a change, so a sync does not wipe the result line */
+    if (!m || (mail && mail.to === m.to && mail.from === m.from)) return;
+    mail = m; drawMail();
+  }
+  function drawMail() {
+    var b = document.getElementById('mailbox');
+    if (!b) return;
+    b.textContent = '';
+    if (!remote() || !mail) return;
+    var ch = el('button', { class: 'btn sec', text: 'שינוי כתובת' });
+    ch.onclick = function () {
+      var v = prompt('לאיזו כתובת לשלוח מיילים על הזמנות חדשות? להשאיר ריק לחשבון שמריץ את השרת:', mail.to || '');
+      if (v === null) return;
+      mailCall({ action: 'mailSet', to: v.trim() }, ch, 'הכתובת נשמרה');
+    };
+    var ts = el('button', { class: 'btn sec', text: 'שליחת מייל בדיקה' });
+    ts.onclick = function () { mailCall({ action: 'mailTest' }, ts, 'גוגל קיבלה את מייל הבדיקה לשליחה'); };
+    b.appendChild(el('div', { class: 'card', style: 'padding:12px 14px;margin-top:14px' }, [
+      el('div', { style: 'font-weight:700;margin-bottom:4px', text: 'מיילים על הזמנות חדשות' }),
+      el('div', { class: 'note', style: 'margin:0', text: 'נשלחים אל: ' }, [el('b', { dir: 'ltr', text: mail.to || 'לא ידוע' })]),
+      el('div', { class: 'note', style: 'margin:0 0 8px', text: 'מהחשבון: ' }, [el('b', { dir: 'ltr', text: mail.from || 'לא ידוע' })]),
+      el('div', { id: 'mailres', class: 'note', style: 'margin:0 0 8px;font-weight:600', role: 'status' }),
+      el('div', { class: 'acts' }, [ch, ts])
+    ]));
+  }
+  function mailCall(body, btn, okText) {
+    btn.disabled = true; body.key = cfg.key;
+    api(body).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      setMail(res.mail);
+      document.getElementById('mailres').textContent = '✓ ' + okText + ' (' + res.mail.to + ')';
+    }).catch(function (e) {
+      btn.disabled = false;
+      var r = document.getElementById('mailres');
+      if (r) r.textContent = 'נכשל: ' + ((e && e.message) || 'שגיאה');
+    }).then(function () { btn.disabled = false; });
   }
   function start() {
     if (!remote()) { setStatus('local'); render(); return; }
@@ -523,6 +563,7 @@ main{padding:14px 12px 110px}
       syncing = false;
       if (!res || !res.ok) throw new Error((res && res.error) || 'error');
       var st = res.state;
+      setMail(res.mail);
       if (!cfg.init) {
         var serverHas = st.orders.length || st.customers.length || st.desserts.some(function (d) { return d.price > 0; });
         if (serverHas) {
@@ -878,7 +919,12 @@ main{padding:14px 12px 110px}
         Object.keys(mref).forEach(function (r) { if (mref[r] === 'pending') wait++; else sent++; });
         var mt = null;
         if (wait) mt = el('div', { class: 'mailtag wait', text: '✉ מייל ממתין לשליחה' + (wait + sent > 1 ? ' (' + wait + ' מתוך ' + (wait + sent) + ')' : '') });
-        else if (sent) mt = el('div', { class: 'mailtag', text: '✉ נשלח מייל ✓' + (sent > 1 ? ' (' + sent + ' הזמנות)' : '') });
+        else if (sent) {
+          var mto = [];
+          Object.keys(mref).forEach(function (r) { var a = String(mref[r]).split(' | ')[1]; if (a && mto.indexOf(a) < 0) mto.push(a); });
+          mt = el('div', { class: 'mailtag', text: '✉ נשלח מייל ✓' + (sent > 1 ? ' (' + sent + ' הזמנות)' : '') });
+          if (mto.length) mt.appendChild(el('div', { class: 'mailto', dir: 'ltr', text: mto.join(', ') }));
+        }
         card.appendChild(el('div', { class: 'grp-h' }, [
           el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), orderNosEl(g.orders), mt])]),
           el('div', { class: 'hacts' }, [pb, hb, tg])]));
@@ -924,6 +970,8 @@ main{padding:14px 12px 110px}
     var rf = el('button', { class: 'btn sec', text: 'רענון' });
     rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); checkUpdate(true); };
     app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, wa, rf]));
+    app.appendChild(el('div', { id: 'mailbox' }));
+    drawMail();
 
     app.appendChild(el('div', { class: 'note', text: 'ההזמנות מקובצות לפי לקוח (שם וטלפון). סופק בכותרת מעביר את כל ההזמנה להיסטוריה, וסופק ליד קינוח מעביר רק אותו. שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
     updateSummary();
