@@ -10,7 +10,6 @@ var SHOP_NAME = 'הזמנות קינוחים';                  // sender name a
 var NOTIFY_OWNER = true;                           // true = email the owner on every order sent from the order page.
 // The mail goes to the Google account that runs this script. To use another address, set the
 // Script Property OWNER_EMAIL (do not write an address here, the code is public).
-var APP_VERSION = '1.8.1';                         // keep equal to version.json: its digits are part of every order number
 var LOGO_URL = 'https://dandin17.github.io/Deset-Ordering/logo-email.png'; // logo at the top of the customer confirmation mail
 var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                                 // leave empty if the script was opened from the sheet (Extensions > Apps Script). If you created a separate script, paste the sheet id here (the long text between /d/ and /edit in the sheet address)
 // ==================================
@@ -271,19 +270,26 @@ function ensureCustomersFromOrders_() {
 
 // ---------- customer actions ----------
 /**
- * Order number: 10 + year + minutes + version digits, e.g. 29/12/2026 20:35 in v1.8.1 -> 10202635181.
- * Only 60 different numbers exist per version and year, so a number already in Orders gets -2, -3...
- * bitPaid_, markMailed_ and history_ find an order by this number, so it must be unique.
+ * Order number: 10 + a rising middle part + the last two digits of the year, e.g. 10483726.
+ * The middle starts at a random high number and goes up by a random step of 3 to 9, so numbers are unique and
+ * in order but do not show how many orders there are. The last one used is kept in the Script Property
+ * LAST_ORDER_SEQ (not in the public code), so deleting orders never makes a number come back.
  * Call only while holding the script lock.
  */
 function newOrderRef_(date) {
-  var m = String(date).match(/^(\d{4})-\d{2}-\d{2} \d{2}:(\d{2})/);
-  var base = '10' + m[1] + m[2] + APP_VERSION.replace(/\./g, '');
-  var used = {};
-  readOrders_().forEach(function (o) { used[o.ref] = 1; });
-  var ref = base;
-  for (var i = 2; used[ref]; i++) ref = base + '-' + i;
-  return ref;
+  var props = PropertiesService.getScriptProperties();
+  var last = Number(props.getProperty('LAST_ORDER_SEQ')) || 0;
+  if (!last) {
+    last = 3000 + Math.floor(Math.random() * 3000);
+    // property lost: continue after the highest number already used
+    readOrders_().forEach(function (o) {
+      var m = o.source === 'customer' && o.ref.match(/^10(\d{4,6})\d{2}$/);
+      if (m) last = Math.max(last, Number(m[1]));
+    });
+  }
+  var next = last + 3 + Math.floor(Math.random() * 7);
+  props.setProperty('LAST_ORDER_SEQ', String(next));
+  return '10' + next + String(date).slice(2, 4);
 }
 
 function placeOrder_(p) {
