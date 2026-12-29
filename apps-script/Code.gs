@@ -10,6 +10,7 @@ var SHOP_NAME = 'הזמנות קינוחים';                  // sender name a
 var NOTIFY_OWNER = true;                           // true = email the owner on every order sent from the order page.
 // The mail goes to the Google account that runs this script. To use another address, set the
 // Script Property OWNER_EMAIL (do not write an address here, the code is public).
+var LOGO_URL = 'https://dandin17.github.io/Deset-Ordering/logo-email.png'; // logo at the top of the customer confirmation mail
 var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                                 // leave empty if the script was opened from the sheet (Extensions > Apps Script). If you created a separate script, paste the sheet id here (the long text between /d/ and /edit in the sheet address)
 // ==================================
 
@@ -313,7 +314,7 @@ function placeOrder_(p) {
 
     var emailSent = false;
     if (email) {
-      try { sendConfirmation_(email, name, ref, date, lines, total); emailSent = true; } catch (e) { emailSent = false; }
+      try { sendConfirmation_(email, name, phone, ref, date, lines, total); emailSent = true; } catch (e) { emailSent = false; }
     }
     if (NOTIFY_OWNER) {
       // The order is already saved: a mail failure must never fail the order.
@@ -380,15 +381,55 @@ function itemsTable_(lines) {
     '<th style="padding:6px 10px">מחיר</th><th style="padding:6px 10px">סה"כ</th></tr>' + rows + '</table>';
 }
 
-function sendConfirmation_(email, name, ref, date, lines, total) {
-  var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
-    '<h2 style="color:#7A2336">' + esc_(SHOP_NAME) + '</h2>' +
-    '<p>שלום ' + esc_(name) + ', ההזמנה שלך התקבלה.</p>' +
-    '<p>מספר הזמנה: <b>' + esc_(ref) + '</b><br>תאריך: ' + esc_(String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1')) + '</p>' +
-    itemsTable_(lines) +
-    '<p style="font-size:18px"><b>סה"כ לתשלום: ' + total + ' ₪</b></p>' +
-    '<p style="color:#666;font-size:13px">מייל זה נשלח אוטומטית.</p></div>';
-  MailApp.sendEmail({ to: email, subject: SHOP_NAME + ' - אישור הזמנה ' + ref, htmlBody: html, name: SHOP_NAME });
+/** Customer confirmation mail design: the app colors, inline styles and tables only (mail apps ignore most other CSS). */
+function customerMailHtml_(name, phone, email, ref, date, lines, total) {
+  var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3/$2/$1 $4');
+  var cell = 'padding:11px 6px;border-bottom:1px solid #EBD7BC;font-size:15px;color:#3E2A1E;';
+  var th = 'padding:9px 6px;font-size:13px;font-weight:600;color:#5C4030;background:#FBF1EC;';
+  function title(t) {
+    return '<div style="font-size:16px;font-weight:700;color:#B25E73;padding:0 0 6px;border-bottom:2px solid #D4B26A;margin-bottom:6px">' + t + '</div>';
+  }
+  function field(label, value) {
+    return '<tr><td style="padding:6px 0;font-size:14px;color:#7A6250;width:96px">' + label +
+      '</td><td style="padding:6px 0;font-size:16px;font-weight:600;color:#3E2A1E">' + value + '</td></tr>';
+  }
+  function ltr(v) { return '<span dir="ltr">' + esc_(v) + '</span>'; }
+  var rows = lines.map(function (l) {
+    return '<tr><td align="right" style="' + cell + 'font-weight:600">' + esc_(l.dessert) + '</td>' +
+      '<td align="center" style="' + cell + '">' + l.qty + '</td>' +
+      '<td align="center" style="' + cell + '">' + l.price + ' ₪' +
+        (l.pair > 0 ? '<div style="font-size:12px;color:#B25E73">2 ב-' + l.pair + ' ₪</div>' : '') + '</td>' +
+      '<td align="left" style="' + cell + 'font-weight:700;white-space:nowrap">' + l.total + ' ₪</td></tr>';
+  }).join('');
+  var tbl = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="border-collapse:collapse">';
+  return '<div dir="rtl" style="background:#F6E4DF;padding:20px 10px;font-family:Arial,Helvetica,sans-serif">' +
+    '<table role="presentation" align="center" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #D4B26A;border-radius:14px;overflow:hidden;border-collapse:separate">' +
+    '<tr><td align="center" style="background:#FBF1EC;padding:18px 16px 12px">' +
+      '<img src="' + LOGO_URL + '" width="230" alt="דניאל אודיה - קינוחי פירות מעוצבים" style="display:block;width:230px;max-width:80%;height:auto;border:0;margin:0 auto;font-size:22px;font-weight:700;color:#5C4030"></td></tr>' +
+    '<tr><td align="center" style="background:#B25E73;padding:14px 16px;color:#ffffff">' +
+      '<div style="font-size:21px;font-weight:700">ההזמנה שלך התקבלה</div>' +
+      '<div style="font-size:14px;margin-top:4px">שלום ' + esc_(name) + ', תודה שהזמנת!</div></td></tr>' +
+    '<tr><td align="right" style="padding:20px 20px 6px">' + title('הפרטים שלך') + tbl +
+      field('שם', esc_(name)) + field('טלפון', ltr(phone)) + field('אימייל', email ? ltr(email) : 'לא הוזן') + '</table></td></tr>' +
+    '<tr><td align="right" style="padding:14px 20px 6px">' + title('פרטי ההזמנה') + tbl +
+      field('מספר הזמנה', ltr(ref)) + field('תאריך', ltr(when)) + '</table></td></tr>' +
+    '<tr><td style="padding:8px 20px 18px">' + tbl +
+      '<tr><th align="right" style="' + th + '">קינוח</th><th align="center" style="' + th + '">כמות</th>' +
+      '<th align="center" style="' + th + '">מחיר</th><th align="left" style="' + th + '">סה"כ</th></tr>' + rows + '</table></td></tr>' +
+    '<tr><td style="background:#5C4030;padding:16px 20px">' + tbl +
+      '<tr><td align="right" style="color:#EED9C5;font-size:16px">סה"כ הזמנה</td>' +
+      '<td align="left" style="color:#ffffff;font-size:26px;font-weight:700;white-space:nowrap">' + total + ' ₪</td></tr></table></td></tr>' +
+    '</table>' +
+    '<div style="text-align:center;font-size:12px;color:#7A6250;padding-top:12px">מייל זה נשלח אוטומטית.</div></div>';
+}
+
+function sendConfirmation_(email, name, phone, ref, date, lines, total) {
+  MailApp.sendEmail({
+    to: email,
+    subject: SHOP_NAME + ' - אישור הזמנה ' + ref,
+    htmlBody: customerMailHtml_(name, phone, email, ref, date, lines, total),
+    name: SHOP_NAME
+  });
 }
 
 function ownerEmail_() {
