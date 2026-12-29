@@ -69,6 +69,11 @@ tr.cust td{background:#FFF8EC}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
 .ono{font-size:13px;font-weight:600;color:#5C4030;margin-top:2px}
+.wants{display:flex;flex-direction:column;gap:6px;padding:10px 14px;background:#FFF3D6;border-bottom:1px solid #EBD7BC;font-size:15px;line-height:1.45}
+.wants .d{font-weight:700;color:#7A4A00}.wants .n{overflow-wrap:anywhere}.wants .r{font-size:13px;color:#7A6250}
+.avail{margin-top:6px;min-height:40px;width:100%;border:1px solid #2F6B2A;border-radius:8px;background:#fff;color:#2F6B2A;font-size:14px;font-weight:600;cursor:pointer}
+.avail.off{border-color:#A32D2D;background:#A32D2D;color:#fff}
+tr.off td{background:#F9ECEA}
 .mailtag{font-size:13px;color:#2F6B2A;margin-top:2px}.mailtag.wait{color:#9A5B00}
 .bitpay{display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;padding:14px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#00C2D1,#0096B4);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(0,150,180,.3);text-align:right;font:inherit}
 .bitpay:active{transform:scale(.98)}
@@ -166,7 +171,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.8.4'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.9.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -460,12 +465,13 @@ main{padding:14px 12px 110px}
   function normRow(o, batch, closedAt) {
     return { id: o.id, ref: o.ref || o.id, dessert: o.dessert || '', qty: num(o.qty), price: num(o.price), pair: num(o.pair),
       customer: o.customer || '', date: o.date || '', phone: o.phone || '', email: o.email || '',
-      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '', mailed: o.mailed || '' /* set by the server only */ };
+      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '', mailed: o.mailed || '', want: o.want || '', note: o.note || '' /* these three are set by the server only */ };
   }
   function sigRow(r) {
     return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '', num(r.pair)]);
   }
-  function dList(list) { return list.map(function (d) { return { name: d.name, price: num(d.price), pair: num(d.pair) }; }); }
+  /* off is added only when set, so the saved snapshot from older versions still matches */
+  function dList(list) { return list.map(function (d) { var x = { name: d.name, price: num(d.price), pair: num(d.pair) }; if (num(d.off)) x.off = 1; return x; }); }
   function cList(list) { return list.map(function (c) { return { name: c.name || '', phone: c.phone || '', email: c.email || '' }; }); }
   function allRows() {
     var rows = [];
@@ -487,7 +493,7 @@ main{padding:14px 12px 110px}
     var rm = Object.keys(snap.rows).filter(function (id) { return !ids[id]; });
     if (up.length) { ops.upsert = up; any = true; }
     if (rm.length) { ops.remove = rm; any = true; }
-    if (JSON.stringify(dList(state.desserts)) !== snap.desserts) { ops.desserts = dList(state.desserts); any = true; }
+    if (JSON.stringify(dList(state.desserts)) !== snap.desserts) { ops.desserts = dList(state.desserts).map(function (d) { d.off = d.off ? 1 : 0; return d; }); any = true; }
     if (JSON.stringify(cList(state.customers)) !== snap.customers) { ops.customers = cList(state.customers); any = true; }
     return any ? ops : null;
   }
@@ -643,11 +649,11 @@ main{padding:14px 12px 110px}
   }
   function exportCsv() {
     if (!state.orders.length) { toast('אין הזמנות לייצוא'); return; }
-    var rows = [['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון']];
+    var rows = [['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', 'תאריך רצוי', 'הערה']];
     var map = {}, order = [], grand = 0;
     state.orders.forEach(function (o) {
       var t = orderTotal(o);
-      rows.push([o.dessert, num(o.qty), num(o.price), t, o.customer, isoToDmy(o.date), o.phone]);
+      rows.push([o.dessert, num(o.qty), num(o.price), t, o.customer, isoToDmy(o.date), o.phone, isoToDmy(o.want), o.note || '']);
       var n = o.dessert || '(ללא שם)';
       if (!map[n]) { map[n] = { qty: 0, sum: 0 }; order.push(n); }
       map[n].qty += num(o.qty); map[n].sum += t; grand += t;
@@ -726,6 +732,20 @@ main{padding:14px 12px 110px}
     sel.onchange = function () { onSel(sel.value); };
     return el('div', { class: 'sortbar' }, [el('span', { text: 'מיון לפי:' }), sel]);
   }
+  /* requested date and note, once per order (every row of an order carries them) */
+  function wantsEl(list) {
+    var seen = {}, kids = [], many = orderNos(list).length > 1;
+    list.forEach(function (o) {
+      var k = o.ref || o.id;
+      if (seen[k] || (!o.want && !o.note)) return;
+      seen[k] = 1;
+      kids.push(el('div', null, [
+        many && orderNo(o) ? el('div', { class: 'r', text: 'הזמנה ' + orderNo(o) }) : null,
+        o.want ? el('div', { class: 'd', text: 'תאריך רצוי: ' + isoToDmy(o.want) }) : null,
+        o.note ? el('div', { class: 'n', text: 'הערה: ' + o.note }) : null]));
+    });
+    return kids.length ? el('div', { class: 'wants' }, kids) : null;
+  }
   function deliver(name, phone, ids) {
     var key = name + '|' + phone, moved = [];
     state.orders = state.orders.filter(function (o) {
@@ -792,6 +812,8 @@ main{padding:14px 12px 110px}
           el('div', null, [el('div', { class: 'nm', text: e.name || '(ללא שם)' }), el('div', { class: 'ph', text: e.phone }), orderNosEl(rows)]),
           el('div', { style: 'text-align:left' }, [el('div', { style: 'font-weight:500', text: 'סופק: ' + fmtDate(e.b.closedAt) }), el('div', { class: 'ph', text: rows.length + ' פריטים | ' + money(sum) })])
         ]));
+        var hw = wantsEl(rows);
+        if (hw) card.appendChild(hw);
         var body = el('div', { style: 'padding:0 14px 12px' });
         rows.forEach(function (o) {
           body.appendChild(el('div', { style: 'padding:8px 0;border-top:1px solid #F1E3D3' }, [
@@ -922,6 +944,8 @@ main{padding:14px 12px 110px}
         card.appendChild(el('div', { class: 'grp-h' }, [
           el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), orderNosEl(g.orders), mt])]),
           el('div', { class: 'hacts' }, [pb, hb, tg])]));
+        var gw = wantsEl(g.orders);
+        if (gw) card.appendChild(gw);
         var tbl = el('table', { class: 'ord' });
         var head = el('tr');
         ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון'].concat(orderNos(g.orders).length > 1 ? ['מספר הזמנה'] : [], ['']).forEach(function (h) { head.appendChild(el('th', { text: h })); });
@@ -1140,11 +1164,17 @@ main{padding:14px 12px 110px}
         state.desserts = state.desserts.filter(function (x) { return x !== d; });
         save(); render();
       };
-      body.appendChild(el('tr', null, [el('td', null, [name]), el('td', null, [price]), el('td', null, [pair]), el('td', null, [del])]));
+      var av = el('button', { class: 'avail' + (num(d.off) ? ' off' : ''), text: num(d.off) ? 'אזל זמנית' : 'זמין', 'aria-label': d.name + (num(d.off) ? ': אזל זמנית, לחיצה מחזירה למכירה' : ': זמין, לחיצה מסמנת אזל זמנית') });
+      av.onclick = function () {
+        d.off = num(d.off) ? 0 : 1;
+        save(); render();
+        toast(d.off ? d.name + ' סומן כאזל זמנית' : d.name + ' חזר להיות זמין');
+      };
+      body.appendChild(el('tr', { class: num(d.off) ? 'off' : '' }, [el('td', null, [name, av]), el('td', null, [price]), el('td', null, [pair]), el('td', null, [del])]));
     });
     tbl.appendChild(body);
     app.appendChild(el('div', { class: 'card' }, [tbl]));
-    app.appendChild(el('div', { class: 'note', text: 'המחיר כאן הוא המחיר הקבוע שהלקוח רואה בדף ההזמנה. קינוח עם מחיר 0 לא מוצג ללקוחות. מבצע: כל 2 יחידות במחיר הזוג, ויחידה נוספת במחיר הרגיל (למשל 3 = זוג + אחת). שדה ריק = אין מבצע.' }));
+    app.appendChild(el('div', { class: 'note', text: 'המחיר כאן הוא המחיר הקבוע שהלקוח רואה בדף ההזמנה. קינוח עם מחיר 0 לא מוצג ללקוחות. לחיצה על "זמין" מסמנת שהקינוח אזל זמנית: הלקוח רואה שהוא אזל ולא יכול להזמין אותו, והמחיר נשמר. מבצע: כל 2 יחידות במחיר הזוג, ויחידה נוספת במחיר הרגיל (למשל 3 = זוג + אחת). שדה ריק = אין מבצע.' }));
   }
 
   function renderCustomers(app) {
