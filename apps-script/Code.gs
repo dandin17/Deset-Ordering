@@ -10,6 +10,7 @@ var SHOP_NAME = 'הזמנות קינוחים';                  // sender name a
 var NOTIFY_OWNER = true;                           // true = email the owner on every order sent from the order page.
 // The mail goes to the Google account that runs this script. To use another address, set the
 // Script Property OWNER_EMAIL (do not write an address here, the code is public).
+var APP_VERSION = '1.8.1';                         // keep equal to version.json: its digits are part of every order number
 var LOGO_URL = 'https://dandin17.github.io/Deset-Ordering/logo-email.png'; // logo at the top of the customer confirmation mail
 var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                                 // leave empty if the script was opened from the sheet (Extensions > Apps Script). If you created a separate script, paste the sheet id here (the long text between /d/ and /edit in the sheet address)
 // ==================================
@@ -269,6 +270,22 @@ function ensureCustomersFromOrders_() {
 }
 
 // ---------- customer actions ----------
+/**
+ * Order number: 10 + year + minutes + version digits, e.g. 29/12/2026 20:35 in v1.8.1 -> 10202635181.
+ * Only 60 different numbers exist per version and year, so a number already in Orders gets -2, -3...
+ * bitPaid_, markMailed_ and history_ find an order by this number, so it must be unique.
+ * Call only while holding the script lock.
+ */
+function newOrderRef_(date) {
+  var m = String(date).match(/^(\d{4})-\d{2}-\d{2} \d{2}:(\d{2})/);
+  var base = '10' + m[1] + m[2] + APP_VERSION.replace(/\./g, '');
+  var used = {};
+  readOrders_().forEach(function (o) { used[o.ref] = 1; });
+  var ref = base;
+  for (var i = 2; used[ref]; i++) ref = base + '-' + i;
+  return ref;
+}
+
 function placeOrder_(p) {
   var c = p.customer || {};
   var name = cleanName_(c.name).slice(0, 80);
@@ -296,16 +313,17 @@ function placeOrder_(p) {
     });
     if (!order.length) throw new Error('לא נבחרו קינוחים');
 
-    var ref = Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    var rowKey = Utilities.getUuid().replace(/-/g, '').slice(0, 8); // internal row id, not the order number
     var now = new Date();
     var date = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+    var ref = newOrderRef_(date);
     var created = now.toISOString();
     var total = 0;
     var lines = order.map(function (dn, i) {
       var t = lineTotal_(merged[dn], menu[dn], pairs[dn]);
       total += t;
       return { dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn], total: t, row: {
-        id: ref + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
+        id: rowKey + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
         customer: name, date: date, phone: phone, email: email, source: 'customer',
         batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '' } };
     });
