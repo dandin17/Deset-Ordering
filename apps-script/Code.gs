@@ -270,26 +270,31 @@ function ensureCustomersFromOrders_() {
 
 // ---------- customer actions ----------
 /**
- * Order number: 10 + a rising middle part + the last two digits of the year, e.g. 10483726.
- * The middle starts at a random high number and goes up by a random step of 3 to 9, so numbers are unique and
- * in order but do not show how many orders there are. The last one used is kept in the Script Property
- * LAST_ORDER_SEQ (not in the public code), so deleting orders never makes a number come back.
- * Call only while holding the script lock.
+ * Order number: month (2 digits) + a rising 3 digit middle + year (2 digits), e.g. 1221426 or 0117327.
+ * It is text, not a number: months 01-09 start with 0 ('ref' is in TEXT_COLS, so Sheets keeps the 0).
+ * Each month the middle starts at a random 100-399 and goes up by a random 1-3, so numbers are unique and in
+ * order but do not show how many orders there are. At least 200 orders a month fit in 3 digits (about 375 on
+ * average); after 999 the middle simply grows to 4 digits, so a number never repeats and orders never stop.
+ * The last one used is kept in the Script Property LAST_ORDER_SEQ as "yyyy-MM:middle", so deleting orders never
+ * makes a number come back. Call only while holding the script lock.
  */
 function newOrderRef_(date) {
+  var month = String(date).slice(0, 7), mm = month.slice(5), yy = month.slice(2, 4);
   var props = PropertiesService.getScriptProperties();
-  var last = Number(props.getProperty('LAST_ORDER_SEQ')) || 0;
+  var saved = String(props.getProperty('LAST_ORDER_SEQ') || '').split(':');
+  var last = saved[0] === month ? Number(saved[1]) || 0 : 0;
   if (!last) {
-    last = 3000 + Math.floor(Math.random() * 3000);
-    // property lost: continue after the highest number already used
+    last = 100 + Math.floor(Math.random() * 300);
+    // property lost in the middle of a month: continue after the highest number already used
+    var re = new RegExp('^' + mm + '(\\d{3,4})' + yy + '$');
     readOrders_().forEach(function (o) {
-      var m = o.source === 'customer' && o.ref.match(/^10(\d{4,6})\d{2}$/);
+      var m = o.source === 'customer' && o.ref.match(re);
       if (m) last = Math.max(last, Number(m[1]));
     });
   }
-  var next = last + 3 + Math.floor(Math.random() * 7);
-  props.setProperty('LAST_ORDER_SEQ', String(next));
-  return '10' + next + String(date).slice(2, 4);
+  var next = last + 1 + Math.floor(Math.random() * 3);
+  props.setProperty('LAST_ORDER_SEQ', month + ':' + next);
+  return mm + next + yy;
 }
 
 function placeOrder_(p) {
