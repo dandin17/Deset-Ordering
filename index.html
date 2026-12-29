@@ -40,6 +40,7 @@ tr.cust td{background:#FFF8EC}
 .grp{margin-bottom:14px}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
+.mailtag{font-size:13px;color:#2F6B2A;margin-top:2px}.mailtag.wait{color:#9A5B00}
 .bitpay{display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;padding:14px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#00C2D1,#0096B4);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(0,150,180,.3);text-align:right;font:inherit}
 .bitpay:active{transform:scale(.98)}
 .bitpay .bp-ic{width:52px;height:52px;border-radius:12px;background:#fff;color:#0096B4;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-family:Arial,sans-serif}
@@ -132,7 +133,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.7.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.7.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -402,7 +403,7 @@ main{padding:14px 12px 110px}
   function normRow(o, batch, closedAt) {
     return { id: o.id, ref: o.ref || o.id, dessert: o.dessert || '', qty: num(o.qty), price: num(o.price), pair: num(o.pair),
       customer: o.customer || '', date: o.date || '', phone: o.phone || '', email: o.email || '',
-      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '' };
+      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '', mailed: o.mailed || '' /* set by the server only */ };
   }
   function sigRow(r) {
     return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '', num(r.pair)]);
@@ -856,8 +857,15 @@ main{padding:14px 12px 110px}
             refundHelp(g.name, g.phone, tot);
           };
         }
+        /* owner mail status of the customer-page orders in this card, counted per order (ref) */
+        var mref = {}, sent = 0, wait = 0;
+        g.orders.forEach(function (o) { if (o.mailed) mref[o.ref || o.id] = o.mailed; });
+        Object.keys(mref).forEach(function (r) { if (mref[r] === 'pending') wait++; else sent++; });
+        var mt = null;
+        if (wait) mt = el('div', { class: 'mailtag wait', text: '✉ מייל ממתין לשליחה' + (wait + sent > 1 ? ' (' + wait + ' מתוך ' + (wait + sent) + ')' : '') });
+        else if (sent) mt = el('div', { class: 'mailtag', text: '✉ נשלח מייל ✓' + (sent > 1 ? ' (' + sent + ' הזמנות)' : '') });
         card.appendChild(el('div', { class: 'grp-h' }, [
-          el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone })])]),
+          el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), mt])]),
           el('div', { class: 'hacts' }, [pb, hb, tg])]));
         var tbl = el('table', { class: 'ord' });
         var head = el('tr');

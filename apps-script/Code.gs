@@ -16,12 +16,12 @@ var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                  
 var COLS = {
   Desserts: ['name', 'price', 'pair'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair']
+  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed']
 };
 var TEXT_COLS = {
   Desserts: ['name'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid']
+  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed']
 };
 var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
 
@@ -184,7 +184,7 @@ function readOrders_() {
     o.qty = num_(o.qty);
     o.price = num_(o.price);
     o.pair = num_(o.pair);
-    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
+    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
     return o;
   });
 }
@@ -306,7 +306,7 @@ function placeOrder_(p) {
       return { dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn], total: t, row: {
         id: ref + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
         customer: name, date: date, phone: phone, email: email, source: 'customer',
-        batch: '', closedAt: '', created: created } };
+        batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '' } };
     });
     appendOrders_(lines.map(function (l) { return l.row; }));
     upsertCustomer_(name, phone, email);
@@ -317,7 +317,7 @@ function placeOrder_(p) {
     }
     if (NOTIFY_OWNER) {
       // The order is already saved: a mail failure must never fail the order.
-      try { sendOwnerNotice_(name, phone, email, ref, date, lines, total); } catch (e) { console.error('owner notice failed for ' + ref + ': ' + e); }
+      notifyOwnerOnce_(name, phone, email, ref, date, lines, total);
     }
     return {
       ok: true, ref: ref, date: date, total: total, emailSent: emailSent,
@@ -396,6 +396,55 @@ function ownerEmail_() {
     Session.getEffectiveUser().getEmail();
 }
 
+/**
+ * Orders 'mailed' column: 'pending' = owner mail not sent yet, a date = sent at that time (never sent again),
+ * empty = no mail needed (orders typed by the owner, and orders from before this column existed).
+ * Call only while holding the script lock, so the same order can not be mailed twice in parallel.
+ */
+function notifyOwnerOnce_(name, phone, email, ref, date, lines, total) {
+  try {
+    sendOwnerNotice_(name, phone, email, ref, date, lines, total);
+    markMailed_(ref);
+    return true;
+  } catch (e) {
+    console.error('owner notice failed for ' + ref + ': ' + e);
+    return false;
+  }
+}
+
+function markMailed_(ref) {
+  var sh = ensureSheet_('Orders');
+  var n = sh.getLastRow() - 1;
+  if (n < 1) return;
+  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss');
+  var refs = sh.getRange(2, COLS.Orders.indexOf('ref') + 1, n, 1).getValues();
+  var col = COLS.Orders.indexOf('mailed') + 1;
+  refs.forEach(function (r, i) {
+    if (String(r[0]) === ref) sh.getRange(i + 2, col).setNumberFormat('@').setValue(stamp);
+  });
+  SpreadsheetApp.flush();
+}
+
+/** Orders whose mail failed get another try on each admin sync, until it succeeds once. */
+function retryOwnerMails_() {
+  if (!NOTIFY_OWNER) return;
+  var groups = {}, refs = [];
+  readOrders_().forEach(function (o) {
+    if (o.mailed !== 'pending') return;
+    if (!groups[o.ref]) { groups[o.ref] = []; refs.push(o.ref); }
+    groups[o.ref].push(o);
+  });
+  for (var i = 0; i < refs.length && i < 5; i++) {
+    var rows = groups[refs[i]], f = rows[0], total = 0;
+    var lines = rows.map(function (o) {
+      var t = lineTotal_(o.qty, o.price, o.pair);
+      total += t;
+      return { dessert: o.dessert, qty: o.qty, price: o.price, pair: o.pair, total: t };
+    });
+    if (!notifyOwnerOnce_(f.customer, f.phone, f.email, f.ref, f.date, lines, total)) return;
+  }
+}
+
 function sendOwnerNotice_(name, phone, email, ref, date, lines, total) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
   var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
@@ -446,6 +495,7 @@ function sync_(p) {
         if (Object.prototype.hasOwnProperty.call(idx, r.id)) {
           var old = rows[idx[r.id]];
           r.created = old.created || r.created || new Date().toISOString();
+          r.mailed = old.mailed; // only the server sets it
           rows[idx[r.id]] = r;
         } else {
           r.created = r.created || new Date().toISOString();
@@ -459,6 +509,7 @@ function sync_(p) {
       writeTable_('Orders', rows);
     }
     ensureCustomersFromOrders_();
+    retryOwnerMails_();
     return { ok: true, state: state_() };
   } finally {
     lock.releaseLock();
