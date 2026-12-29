@@ -15,7 +15,7 @@ var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                  
 // ==================================
 
 var COLS = {
-  Desserts: ['name', 'price', 'pair'],
+  Desserts: ['name', 'price', 'pair', 'off'],
   Customers: ['name', 'phone', 'email'],
   Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed']
 };
@@ -51,7 +51,7 @@ function handle_(p) {
   var out;
   try {
     switch (p.action) {
-      case 'menu': out = { ok: true, desserts: menu_() }; break;
+      case 'menu': out = { ok: true, desserts: menu_(), soldOut: soldOut_() }; break;
       case 'order': out = placeOrder_(p); break;
       case 'history': out = history_(p); break;
       case 'bitPaid': out = bitPaid_(p); break;
@@ -177,7 +177,7 @@ function lineTotal_(qty, price, pair) {
 }
 
 function readDesserts_() {
-  return readTable_('Desserts').map(function (d) { return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair) }; });
+  return readTable_('Desserts').map(function (d) { return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair), off: num_(d.off) ? 1 : 0 }; });
 }
 
 function readOrders_() {
@@ -190,9 +190,13 @@ function readOrders_() {
   });
 }
 
-/** Menu shown to customers: only desserts with a price above 0. */
+/** Menu shown to customers: only desserts with a price above 0 that are not marked as sold out. */
 function menu_() {
-  return readDesserts_().filter(function (d) { return d.price > 0; });
+  return readDesserts_().filter(function (d) { return d.price > 0 && !d.off; });
+}
+/** Names of desserts that are temporarily sold out ('off' column): shown to customers, but can not be ordered. */
+function soldOut_() {
+  return readDesserts_().filter(function (d) { return d.price > 0 && d.off; }).map(function (d) { return d.name; });
 }
 
 function cleanOrder_(o) {
@@ -317,13 +321,16 @@ function placeOrder_(p) {
     menu_().forEach(function (d) { menu[d.name] = d.price; pairs[d.name] = d.pair; });
     var merged = {};
     var order = [];
+    var gone = [];
     items.forEach(function (it) {
       var dn = str_(it && it.dessert, 100);
       var q = Math.floor(Number(it && it.qty));
-      if (!Object.prototype.hasOwnProperty.call(menu, dn) || !(q >= 1)) return;
+      if (!dn || !(q >= 1)) return;
+      if (!Object.prototype.hasOwnProperty.call(menu, dn)) { if (gone.indexOf(dn) < 0) gone.push(dn); return; }
       if (!Object.prototype.hasOwnProperty.call(merged, dn)) { merged[dn] = 0; order.push(dn); }
       merged[dn] = Math.min(merged[dn] + q, 99);
     });
+    if (gone.length) throw new Error('לא זמין כרגע: ' + gone.join(', ')); // never drop an item silently
     if (!order.length) throw new Error('לא נבחרו קינוחים');
 
     var rowKey = Utilities.getUuid().replace(/-/g, '').slice(0, 8); // internal row id, not the order number
@@ -543,8 +550,8 @@ function state_() {
 }
 
 /**
- * Dessert edits from the admin page: set = [{name, price?, pair?, at?}], remove = [names].
- * Only the fields that were sent change. A field that was not sent keeps its saved value; pair: 0 removes the deal.
+ * Dessert edits from the admin page: set = [{name, price?, pair?, off?, at?}], remove = [names].
+ * Only the fields that were sent change. A field that was not sent keeps its saved value; pair: 0 removes the deal, off: 1 = temporarily sold out.
  */
 function applyDessertOps_(ops) {
   var set = Array.isArray(ops.set) ? ops.set.slice(0, 300) : [];
@@ -556,10 +563,10 @@ function applyDessertOps_(ops) {
     if (!n) return;
     var d = list.filter(function (y) { return y.name === n; })[0];
     if (!d) {
-      d = { name: n, price: 0, pair: 0 };
+      d = { name: n, price: 0, pair: 0, off: 0 };
       list.splice(x.at === undefined ? list.length : num_(x.at), 0, d);
     }
-    ['price', 'pair'].forEach(function (f) { if (x[f] !== undefined) d[f] = num_(x[f]); });
+    ['price', 'pair', 'off'].forEach(function (f) { if (x[f] !== undefined) d[f] = num_(x[f]); });
   });
   writeTable_('Desserts', list);
 }
@@ -571,10 +578,11 @@ function sync_(p) {
     if (p.dessertOps) applyDessertOps_(p.dessertOps);
     else if (Array.isArray(p.desserts)) {
       // Admin pages before v1.8.5 send the whole list, sometimes without the deal price: an empty one never deletes a saved one.
-      var pairNow = {};
-      readDesserts_().forEach(function (d) { pairNow[d.name] = d.pair; });
+      // They do not know the sold out mark at all, so it is always kept.
+      var pairNow = {}, offNow = {};
+      readDesserts_().forEach(function (d) { pairNow[d.name] = d.pair; offNow[d.name] = d.off; });
       writeTable_('Desserts', p.desserts.slice(0, 300).map(function (d) {
-        return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair) || pairNow[str_(d.name, 100)] || 0 };
+        return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair) || pairNow[str_(d.name, 100)] || 0, off: offNow[str_(d.name, 100)] || 0 };
       }).filter(function (d) { return d.name; }));
     }
     if (Array.isArray(p.customers)) {

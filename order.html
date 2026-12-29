@@ -25,6 +25,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 .step{display:inline-flex;align-items:center;gap:6px}
 .step button{width:44px;height:44px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;font-size:20px;cursor:pointer}
 .step input{width:60px;text-align:center;padding:0}
+.more{width:100%;min-height:44px;border:1px dashed #B25E73;border-radius:8px;background:#FDF3F4;color:#B25E73;font-weight:600;cursor:pointer}
 .x{width:44px;height:44px;border:1px solid #E2C9A6;border-radius:8px;background:#fff;color:#A32D2D;font-size:20px;cursor:pointer}
 .bottom{position:fixed;bottom:0;left:0;right:0;background:#5C4030;color:#fff;padding:12px 16px max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6}
 .bottom .t small{display:block;font-size:12px;color:#EED9C5}
@@ -54,7 +55,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.8.5'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.8.6'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -82,6 +83,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
   } catch (e) { API = DEFAULT_API; }
 
   var menu = [];
+  var soldOut = [];
   var rows = [{ dessert: '', qty: 1 }];
   var me = loadMe();
   var view = me ? 'order' : 'ident';
@@ -137,6 +139,12 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
   }
   /* units sold at the pair price: every full pair */
   function dealQty(n, q) { return pairOf(n) > 0 ? Math.floor(num(q) / 2) * 2 : 0; }
+  /* one more unit completes a pair: say what it costs */
+  function nudgeText(n, q) {
+    var pr = pairOf(n); q = num(q);
+    if (!(pr > 0) || q % 2 !== 1 || q >= 99 || pr >= 2 * priceOf(n)) return '';
+    return 'הוסף עוד 1 וקבל ' + (q === 1 ? '2' : 'זוג נוסף') + ' ב-' + money(pr);
+  }
   function dealText(n, q) { var d = dealQty(n, q); return d ? 'כמות במבצע: ' + d : ''; }
   function grand() {
     return rows.reduce(function (a, r) { return a + lineTotal(r.dessert, r.qty); }, 0);
@@ -150,9 +158,22 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
       .then(function (res) {
         if (!res || !res.ok) throw new Error('menu');
         menu = res.desserts || [];
+        soldOut = res.soldOut || [];
+        dropMissing();
         render();
       })
       .catch(function () { menuErr = 'לא ניתן לטעון את רשימת הקינוחים. נסה שוב.'; render(); });
+  }
+
+  /* desserts that left the menu (sold out, renamed) can not stay in the order */
+  function dropMissing() {
+    var gone = [];
+    rows = rows.filter(function (r) {
+      if (!r.dessert || itemOf(r.dessert)) return true;
+      gone.push(r.dessert); return false;
+    });
+    if (!rows.length) rows.push({ dessert: '', qty: 1 });
+    if (gone.length) toast('לא זמין כרגע והוסר מההזמנה: ' + gone.join(', '));
   }
 
   /* ---------- views ---------- */
@@ -206,13 +227,19 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
   function rowCard(r, i) {
     var sel = el('select');
     sel.appendChild(el('option', { value: '', text: 'בחר קינוח' }));
-    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name + (num(d.pair) > 0 ? ' (2 ב-' + num(d.pair) + ')' : '') })); });
+    /* the deal is shown in the open list; the chosen dessert shows only its name, the price line below has the deal */
+    menu.forEach(function (d) { sel.appendChild(el('option', { value: d.name, text: d.name + (num(d.pair) > 0 && d.name !== r.dessert ? ' (2 ב-' + num(d.pair) + ')' : '') })); });
+    soldOut.forEach(function (n) { sel.appendChild(el('option', { value: '', disabled: '', text: n + ' - אזל זמנית' })); });
     sel.value = r.dessert;
     var qty = el('input', { type: 'number', min: '1', max: '99', step: '1', inputmode: 'numeric', value: r.qty });
     var tot = el('b', { text: money(lineTotal(r.dessert, r.qty)) });
     var deal = el('span', { class: 'hint', style: 'display:block;color:#B25E73;font-weight:600', text: dealText(r.dessert, r.qty) });
     var price = el('span', null, [el('span', { class: 'hint', style: 'display:block', text: priceText(r.dessert) }), deal]);
-    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(lineTotal(r.dessert, r.qty)); deal.textContent = dealText(r.dessert, r.qty); drawBottom(); }
+    var more = el('button', { class: 'more' });
+    function nudge() { more.textContent = nudgeText(r.dessert, r.qty); more.style.display = more.textContent ? '' : 'none'; }
+    more.onclick = function () { r.qty = num(r.qty) + 1; qty.value = r.qty; upd(); };
+    nudge();
+    function upd() { r.qty = Math.max(0, Math.min(99, Math.floor(num(qty.value)))); tot.textContent = money(lineTotal(r.dessert, r.qty)); deal.textContent = dealText(r.dessert, r.qty); nudge(); drawBottom(); }
     qty.oninput = upd;
     qty.onchange = function () { upd(); qty.value = r.qty; };
     var minus = el('button', { 'aria-label': 'הפחתה', text: '-' });
@@ -238,6 +265,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     return el('div', { class: 'card' }, [
       el('div', { class: 'row' }, [sel, rows.length > 1 ? rm : null]),
       el('div', { class: 'row' }, [price, el('span', { class: 'step' }, [minus, qty, plus])]),
+      more,
       el('div', { class: 'row' }, [el('span', { text: 'סה"כ' }), tot])
     ]);
   }
@@ -308,6 +336,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     post({ action: 'order', customer: me, items: items })
       .then(function (res) {
         busy = false;
+        if (res && !res.ok) loadMenu(); /* refused by the server: a dessert may have just sold out */
         if (!res || !res.ok) throw new Error((res && res.error) || 'error');
         last = res; view = 'done'; render();
       })
