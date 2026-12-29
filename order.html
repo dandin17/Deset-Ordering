@@ -54,7 +54,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
 (function () {
   var API = '';
   var DEFAULT_API = ''; // optional: paste the Apps Script address here instead of using the ?api= link
-  var APP_VERSION = '1.8.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
+  var APP_VERSION = '1.8.2'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in index.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   (function autoUpdate() { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -257,7 +257,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
         try { post({ action: 'bitPaid', ref: last.ref, phone: me.phone }).catch(function () {}); } catch (e) {}
         toast('הסכום ' + amt + ' הועתק - הדבק אותו בביט');
       };
-      app.appendChild(el('p', { class: 'hint center', text: 'בביט יש להזין את הסכום ' + money(amt) + ' ובהערה את מספר ההזמנה ' + last.ref + '.' }));
+      app.appendChild(el('p', { class: 'hint center', style: 'font-size:16px;font-weight:700;color:#3E2A1E', text: 'בתשלום בביט יש להזין את הסכום ' + money(amt) + ' ובהערה את מספר ההזמנה ' + last.ref + '.' }));
       app.appendChild(bit);
       /* the bit link can not carry a note, so the customer copies the order number and pastes it */
       var cpn = el('button', { class: 'btn sec', text: 'העתקת מספר ההזמנה להערה בביט', style: 'width:100%;margin-bottom:10px' });
