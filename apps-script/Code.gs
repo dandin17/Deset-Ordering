@@ -190,7 +190,7 @@ function lineTotal_(qty, price, pair) {
 }
 
 function readDesserts_() {
-  return readTable_('Desserts').map(function (d) { return { name: String(d.name), price: num_(d.price), pair: num_(d.pair), off: d.off ? 1 : 0 }; });
+  return readTable_('Desserts').map(function (d) { return { name: str_(d.name, 100), price: num_(d.price), pair: num_(d.pair), off: d.off ? 1 : 0 }; });
 }
 
 function readOrders_() {
@@ -592,18 +592,43 @@ function state_() {
   };
 }
 
+/**
+ * Dessert edits from the admin page: set = [{name, price?, pair?, off?, at?}], remove = [names].
+ * Only the fields that were sent change. A field that was not sent keeps its saved value; pair: 0 removes the deal.
+ */
+function applyDessertOps_(ops) {
+  var set = Array.isArray(ops.set) ? ops.set.slice(0, 300) : [];
+  var remove = Array.isArray(ops.remove) ? ops.remove.map(String) : [];
+  if (!set.length && !remove.length) return;
+  var list = readDesserts_().filter(function (d) { return remove.indexOf(d.name) < 0; });
+  set.forEach(function (x) {
+    var n = str_(x && x.name, 100);
+    if (!n) return;
+    var d = list.filter(function (y) { return y.name === n; })[0];
+    if (!d) {
+      d = { name: n, price: 0, pair: 0 };
+      list.splice(x.at === undefined ? list.length : num_(x.at), 0, d);
+    }
+    ['price', 'pair', 'off'].forEach(function (f) { if (x[f] !== undefined) d[f] = num_(x[f]); });
+  });
+  list.forEach(function (d) { d.off = d.off ? '1' : ''; });
+  writeTable_('Desserts', list);
+}
+
 function sync_(p) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (Array.isArray(p.desserts)) {
-      var offNow = {};
-      readDesserts_().forEach(function (d) { if (d.off) offNow[d.name] = 1; });
+    if (p.dessertOps) applyDessertOps_(p.dessertOps);
+    else if (Array.isArray(p.desserts)) {
+      // Older admin pages send the whole list, without the columns they do not know: an empty deal price never
+      // deletes a saved one (pages before v1.8.5), and a missing 'off' keeps what is in the sheet.
+      var now = {};
+      readDesserts_().forEach(function (d) { now[d.name] = d; });
       writeTable_('Desserts', p.desserts.slice(0, 300).map(function (d) {
-        var n = str_(d.name, 100);
-        // an admin page from before v1.9.0 does not send 'off': keep what is in the sheet
-        var off = d.off === undefined ? offNow[n] === 1 : !!d.off;
-        return { name: n, price: num_(d.price), pair: num_(d.pair), off: off ? '1' : '' };
+        var n = str_(d.name, 100), was = now[n] || {};
+        var off = d.off === undefined ? was.off : d.off;
+        return { name: n, price: num_(d.price), pair: num_(d.pair) || was.pair || 0, off: off ? '1' : '' };
       }).filter(function (d) { return d.name; }));
     }
     if (Array.isArray(p.customers)) {
@@ -625,6 +650,7 @@ function sync_(p) {
           r.created = old.created || r.created || new Date().toISOString();
           // only the server sets these, the admin page can not change them
           r.mailed = old.mailed; r.want = old.want; r.note = old.note; r.req = old.req;
+          if (o.pair === undefined) r.pair = old.pair; // sent by a page that does not know the deal price
           rows[idx[r.id]] = r;
         } else {
           r.created = r.created || new Date().toISOString();
@@ -639,7 +665,7 @@ function sync_(p) {
     }
     ensureCustomersFromOrders_();
     retryOwnerMails_();
-    return { ok: true, state: state_() };
+    return { ok: true, dessertOps: true, state: state_() };
   } finally {
     lock.releaseLock();
   }

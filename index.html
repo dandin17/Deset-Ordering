@@ -470,8 +470,61 @@ main{padding:14px 12px 110px}
   function sigRow(r) {
     return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '', num(r.pair)]);
   }
-  /* off is added only when set, so the saved snapshot from older versions still matches */
-  function dList(list) { return list.map(function (d) { var x = { name: d.name, price: num(d.price), pair: num(d.pair) }; if (num(d.off)) x.off = 1; return x; }); }
+  /* a snapshot saved by an older version has fewer columns: an empty new column is not a local edit */
+  function sameRow(old, sig) {
+    if (old === sig) return true;
+    if (!old) return false;
+    try { var a = JSON.parse(old), b = JSON.parse(sig); } catch (e) { return false; }
+    return a.length < b.length && b.every(function (v, i) { return i < a.length ? v === a[i] : !v; });
+  }
+  var DFIELDS = ['price', 'pair', 'off'];
+  function dName(d) { return String(d.name == null ? '' : d.name).trim().slice(0, 100); }
+  /* a field that is missing stays missing (= unknown), it never turns into 0 */
+  function dList(list) {
+    return list.map(function (d) {
+      var x = { name: dName(d) };
+      DFIELDS.forEach(function (f) { if (d[f] !== undefined) x[f] = num(d[f]); });
+      return x;
+    });
+  }
+  function byName(list) { var m = Object.create(null); list.forEach(function (d) { m[d.name] = d; }); return m; }
+  /* only what was really edited here: single fields, new desserts and removed ones. The whole list is never sent,
+     so a phone with old data can not reset prices that were set on another device */
+  function dessertOps(baseJson) {
+    var base = JSON.parse(baseJson || 'null') || [], local = dList(state.desserts), b = byName(base), l = byName(local), set = [];
+    local.forEach(function (d, i) {
+      var o = b[d.name], x = { name: d.name }, any = false;
+      if (!d.name) return;
+      if (!o) { DFIELDS.forEach(function (f) { x[f] = num(d[f]); }); x.at = i; set.push(x); return; }
+      DFIELDS.forEach(function (f) { if (d[f] !== undefined && d[f] !== num(o[f])) { x[f] = d[f]; any = true; } });
+      if (any) set.push(x);
+    });
+    var remove = base.map(function (d) { return d.name; }).filter(function (n) { return !l[n]; });
+    return set.length || remove.length ? { set: set, remove: remove } : null;
+  }
+  function applyDessertOps(list, ops) {
+    if (!ops) return list;
+    list = list.filter(function (d) { return ops.remove.indexOf(d.name) < 0; });
+    ops.set.forEach(function (x) {
+      var d = byName(list)[x.name];
+      if (!d) { d = { name: x.name, price: 0, pair: 0 }; list.splice(x.at === undefined ? list.length : x.at, 0, d); }
+      DFIELDS.forEach(function (f) { if (x[f] !== undefined) d[f] = x[f]; });
+    });
+    return list;
+  }
+  /* the fields on the screen hold the objects of the current state. Keep the same objects after a sync, otherwise
+     whatever is typed next goes into an object that is no longer in use and is lost */
+  function keepObjects(old, now, key) {
+    var m = Object.create(null);
+    old.forEach(function (o) { m[key(o)] = o; });
+    return now.map(function (n) {
+      var k = key(n), o = m[k];
+      if (!o || o === n) return n;
+      delete m[k];
+      Object.keys(n).forEach(function (f) { o[f] = n[f]; });
+      return o;
+    });
+  }
   function cList(list) { return list.map(function (c) { return { name: c.name || '', phone: c.phone || '', email: c.email || '' }; }); }
   function allRows() {
     var rows = [];
@@ -488,12 +541,13 @@ main{padding:14px 12px 110px}
     var rows = allRows(), ids = {}, ops = {}, any = false, up = [];
     rows.forEach(function (r) {
       ids[r.id] = 1;
-      if (snap.rows[r.id] !== sigRow(r)) up.push(r);
+      if (!sameRow(snap.rows[r.id], sigRow(r))) up.push(r);
     });
     var rm = Object.keys(snap.rows).filter(function (id) { return !ids[id]; });
     if (up.length) { ops.upsert = up; any = true; }
     if (rm.length) { ops.remove = rm; any = true; }
-    if (JSON.stringify(dList(state.desserts)) !== snap.desserts) { ops.desserts = dList(state.desserts).map(function (d) { d.off = d.off ? 1 : 0; return d; }); any = true; }
+    var dops = dessertOps(snap.desserts);
+    if (dops) { ops.dessertOps = dops; any = true; }
     if (JSON.stringify(cList(state.customers)) !== snap.customers) { ops.customers = cList(state.customers); any = true; }
     return any ? ops : null;
   }
@@ -513,7 +567,8 @@ main{padding:14px 12px 110px}
     var a = document.activeElement;
     return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
   }
-  function applyServer(st, sentOps) {
+  var needRender = false;
+  function applyServer(st, sentDesserts) {
     var before = JSON.stringify(state);
     /* local edits not yet on the server (compared with the last known server state) */
     var pending = snap.none ? null : computeOps();
@@ -535,14 +590,24 @@ main{padding:14px 12px 110px}
         g.orders.push(r);
       });
       ns.history = ns.history.filter(function (g) { return g.orders.length; });
-      if (pending.desserts) ns.desserts = state.desserts;
       if (pending.customers) ns.customers = state.customers;
     }
+    /* after a push the server already has what was sent, so only later edits are still pending */
+    if (!snap.none) ns.desserts = applyDessertOps(ns.desserts, dessertOps(sentDesserts || snap.desserts));
+    var oldRows = state.orders.slice();
+    state.history.forEach(function (g) { oldRows = oldRows.concat(g.orders); });
+    function id(o) { return o.id; }
+    ns.desserts = keepObjects(state.desserts, ns.desserts, dName);
+    ns.customers = keepObjects(state.customers, ns.customers, function (c) { return c.name + '|' + c.phone; });
+    ns.orders = keepObjects(oldRows, ns.orders, id);
+    ns.history.forEach(function (g) { g.orders = keepObjects(oldRows, g.orders, id); });
+    ns.history = keepObjects(state.history, ns.history, id);
     snap = makeSnap(st); saveSnap();
     state = ns;
     ensureCustomers();
     persist();
-    if (JSON.stringify(state) !== before && !isEditing()) render();
+    if (JSON.stringify(state) !== before) needRender = true;
+    if (needRender && !isEditing()) render();
   }
   function push(force) {
     if (!remote()) return;
@@ -552,10 +617,11 @@ main{padding:14px 12px 110px}
     syncing = true; setStatus('syncing');
     var body = { action: 'sync', key: cfg.key };
     if (ops) Object.keys(ops).forEach(function (k) { body[k] = ops[k]; });
+    var sent = JSON.stringify(dList(state.desserts));
     api(body).then(function (res) {
       syncing = false;
       if (!res || !res.ok) throw new Error((res && res.error) || 'error');
-      applyServer(res.state, ops);
+      applyServer(res.state, ops && ops.dessertOps && res.dessertOps ? sent : null);
       setStatus('ok');
       if (again) { again = false; push(false); }
     }).catch(function (e) {
@@ -1016,7 +1082,7 @@ main{padding:14px 12px 110px}
         renameDessert(old, v);
         toast('השם עודכן ברשימת הקינוחים');
       } else {
-        state.desserts.push({ name: v, price: num(o.price) });
+        state.desserts.push({ name: v, price: num(o.price), pair: 0 });
         o.dessert = v;
         toast('הקינוח נוסף לרשימה');
       }
@@ -1130,7 +1196,7 @@ main{padding:14px 12px 110px}
       var n = (prompt('שם הקינוח') || '').trim();
       if (!n) return;
       if (findDessert(n)) { toast('הקינוח כבר קיים'); return; }
-      state.desserts.push({ name: n, price: 0 });
+      state.desserts.push({ name: n, price: 0, pair: 0 });
       save(); render();
     };
     var pl = el('button', { class: 'btn sec', text: 'טעינת המחירון' });
@@ -1230,6 +1296,7 @@ main{padding:14px 12px 110px}
     /* commit a field that is still being typed in: iPhone does not fire "change" when the screen is redrawn (e.g. switching tabs) */
     var a = document.activeElement;
     if (a && a.blur && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && document.getElementById('app').contains(a)) a.blur();
+    needRender = false;
     renderNav(); fillLists();
     var app = document.getElementById('app'); app.textContent = '';
     if (tab === 'orders') renderOrders(app);
