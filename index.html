@@ -40,6 +40,7 @@ tr.cust td{background:#FFF8EC}
 .grp{margin-bottom:14px}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
+.ono{font-size:13px;font-weight:600;color:#5C4030;margin-top:2px}
 .mailtag{font-size:13px;color:#2F6B2A;margin-top:2px}.mailtag.wait{color:#9A5B00}
 .bitpay{display:flex;align-items:center;gap:14px;width:100%;margin-top:14px;padding:14px 18px;border:0;border-radius:14px;background:linear-gradient(135deg,#00C2D1,#0096B4);color:#fff;cursor:pointer;box-shadow:0 6px 16px rgba(0,150,180,.3);text-align:right;font:inherit}
 .bitpay:active{transform:scale(.98)}
@@ -297,6 +298,17 @@ main{padding:14px 12px 110px}
     toast('הזמנה חדשה נכנסה' + (names.length ? ': ' + names.join(', ') : ''));
   }
   var BIT_QR_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 37 37" shape-rendering="crispEdges"><rect x="-2" y="-2" width="37" height="37" fill="#fff"/><path fill="#1B1B1F" d="M0 0h1v1h-1zM1 0h1v1h-1zM2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM8 0h1v1h-1zM10 0h1v1h-1zM12 0h1v1h-1zM16 0h1v1h-1zM17 0h1v1h-1zM18 0h1v1h-1zM19 0h1v1h-1zM21 0h1v1h-1zM23 0h1v1h-1zM26 0h1v1h-1zM27 0h1v1h-1zM28 0h1v1h-1zM29 0h1v1h-1zM30 0h1v1h-1zM31 0h1v1h-1zM32 0h1v1h-1zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h1v1h-1zM10 1h1v1h-1zM13 1h1v1h-1zM16 1h1v1h-1zM23 1h1v1h-1zM26 1h1v1h-1zM32 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM6 2h1v1h-1zM10 2h1v1h-1zM11 2h1v1h-1zM13 2h1v1h-1zM15 2h1v1h-1zM20 2h1v1h-1zM23 2h1v1h-1zM26 2h1v1h-1zM28 2h1v1h-1zM29 2h1v1h-1zM30 2h1v1h-1zM32 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM6 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM19 3h1v1h-1zM21 3h1v1h-1zM22 3h1v1h-1zM26 3h1v1h-1zM28 3h1v1h-1zM29 3h1v1h-1zM30 3h1v1h-1zM32 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM12 4h1v1h-1zM13 4h1v1h-1zM14 4h1v1h-1zM19 4h1v1h-1zM20 4h1v1h-1zM21 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h1v1h-1zM28 4h1v1h-1zM29 4h1v1h-1zM30 4h1v1h-1zM32 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM13 5h1v1h-1zM14 5h1v1h-1zM17 5h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM23 5h1v1h-1zM24 5h1v1h-1zM26 5h1v1h-1zM32 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h1v1h-1zM24 6h1v1h-1zM26 6h1v1h-1zM27 6h1v1h-1zM28 6h1v1h-1zM29 6h1v1h-1zM30 6h1v1h-1zM31 6h1v1h-1zM32 6h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM16 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM20 7h1v1h-1zM22 7h1v1h-1zM23 7h1v1h-1zM0 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM15 8h1v1h-1zM16 8h1v1h-1zM17 8h1v1h-1zM18 8h1v1h-1zM19 8h1v1h-1zM21 8h1v1h-1zM23 8h1v1h-1zM26 8h1v1h-1zM29 8h1v1h-1zM31 8h1v1h-1zM32 8h1v1h-1zM1 9h1v1h-1zM3 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM12 9h1v1h-1zM13 9h1v1h-1zM18 9h1v1h-1zM19 9h1v1h-1zM20 9h1v1h-1zM21 9h1v1h-1zM22 9h1v1h-1zM23 9h1v1h-1zM26 9h1v1h-1zM27 9h1v1h-1zM29 9h1v1h-1zM30 9h1v1h-1zM31 9h1v1h-1zM0 10h1v1h-1zM2 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM12 10h1v1h-1zM13 10h1v1h-1zM17 10h1v1h-1zM21 10h1v1h-1zM23 10h1v1h-1zM25 10h1v1h-1zM26 10h1v1h-1zM27 10h1v1h-1zM28 10h1v1h-1zM29 10h1v1h-1zM0 11h1v1h-1zM4 11h1v1h-1zM8 11h1v1h-1zM9 11h1v1h-1zM12 11h1v1h-1zM16 11h1v1h-1zM21 11h1v1h-1zM23 11h1v1h-1zM24 11h1v1h-1zM27 11h1v1h-1zM29 11h1v1h-1zM32 11h1v1h-1zM4 12h1v1h-1zM5 12h1v1h-1zM6 12h1v1h-1zM8 12h1v1h-1zM11 12h1v1h-1zM14 12h1v1h-1zM15 12h1v1h-1zM17 12h1v1h-1zM22 12h1v1h-1zM23 12h1v1h-1zM24 12h1v1h-1zM25 12h1v1h-1zM27 12h1v1h-1zM29 12h1v1h-1zM31 12h1v1h-1zM32 12h1v1h-1zM0 13h1v1h-1zM1 13h1v1h-1zM4 13h1v1h-1zM5 13h1v1h-1zM8 13h1v1h-1zM10 13h1v1h-1zM12 13h1v1h-1zM13 13h1v1h-1zM14 13h1v1h-1zM16 13h1v1h-1zM18 13h1v1h-1zM19 13h1v1h-1zM24 13h1v1h-1zM29 13h1v1h-1zM31 13h1v1h-1zM0 14h1v1h-1zM5 14h1v1h-1zM6 14h1v1h-1zM7 14h1v1h-1zM10 14h1v1h-1zM11 14h1v1h-1zM12 14h1v1h-1zM13 14h1v1h-1zM14 14h1v1h-1zM15 14h1v1h-1zM16 14h1v1h-1zM19 14h1v1h-1zM20 14h1v1h-1zM23 14h1v1h-1zM24 14h1v1h-1zM26 14h1v1h-1zM28 14h1v1h-1zM29 14h1v1h-1zM0 15h1v1h-1zM4 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h1v1h-1zM12 15h1v1h-1zM13 15h1v1h-1zM14 15h1v1h-1zM15 15h1v1h-1zM16 15h1v1h-1zM20 15h1v1h-1zM21 15h1v1h-1zM24 15h1v1h-1zM25 15h1v1h-1zM26 15h1v1h-1zM28 15h1v1h-1zM30 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM4 16h1v1h-1zM6 16h1v1h-1zM7 16h1v1h-1zM16 16h1v1h-1zM18 16h1v1h-1zM20 16h1v1h-1zM21 16h1v1h-1zM22 16h1v1h-1zM25 16h1v1h-1zM26 16h1v1h-1zM28 16h1v1h-1zM29 16h1v1h-1zM30 16h1v1h-1zM0 17h1v1h-1zM2 17h1v1h-1zM4 17h1v1h-1zM7 17h1v1h-1zM11 17h1v1h-1zM12 17h1v1h-1zM14 17h1v1h-1zM15 17h1v1h-1zM20 17h1v1h-1zM21 17h1v1h-1zM23 17h1v1h-1zM26 17h1v1h-1zM28 17h1v1h-1zM29 17h1v1h-1zM31 17h1v1h-1zM0 18h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM11 18h1v1h-1zM13 18h1v1h-1zM15 18h1v1h-1zM18 18h1v1h-1zM21 18h1v1h-1zM25 18h1v1h-1zM27 18h1v1h-1zM28 18h1v1h-1zM30 18h1v1h-1zM31 18h1v1h-1zM0 19h1v1h-1zM2 19h1v1h-1zM3 19h1v1h-1zM5 19h1v1h-1zM12 19h1v1h-1zM18 19h1v1h-1zM19 19h1v1h-1zM22 19h1v1h-1zM24 19h1v1h-1zM26 19h1v1h-1zM28 19h1v1h-1zM31 19h1v1h-1zM32 19h1v1h-1zM0 20h1v1h-1zM2 20h1v1h-1zM6 20h1v1h-1zM8 20h1v1h-1zM9 20h1v1h-1zM10 20h1v1h-1zM11 20h1v1h-1zM12 20h1v1h-1zM13 20h1v1h-1zM18 20h1v1h-1zM24 20h1v1h-1zM25 20h1v1h-1zM26 20h1v1h-1zM28 20h1v1h-1zM29 20h1v1h-1zM30 20h1v1h-1zM31 20h1v1h-1zM0 21h1v1h-1zM2 21h1v1h-1zM3 21h1v1h-1zM4 21h1v1h-1zM7 21h1v1h-1zM8 21h1v1h-1zM10 21h1v1h-1zM11 21h1v1h-1zM12 21h1v1h-1zM14 21h1v1h-1zM17 21h1v1h-1zM18 21h1v1h-1zM19 21h1v1h-1zM21 21h1v1h-1zM23 21h1v1h-1zM24 21h1v1h-1zM25 21h1v1h-1zM27 21h1v1h-1zM28 21h1v1h-1zM30 21h1v1h-1zM32 21h1v1h-1zM2 22h1v1h-1zM3 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM13 22h1v1h-1zM16 22h1v1h-1zM17 22h1v1h-1zM18 22h1v1h-1zM19 22h1v1h-1zM23 22h1v1h-1zM25 22h1v1h-1zM26 22h1v1h-1zM29 22h1v1h-1zM30 22h1v1h-1zM31 22h1v1h-1zM32 22h1v1h-1zM1 23h1v1h-1zM7 23h1v1h-1zM11 23h1v1h-1zM12 23h1v1h-1zM13 23h1v1h-1zM15 23h1v1h-1zM22 23h1v1h-1zM24 23h1v1h-1zM26 23h1v1h-1zM29 23h1v1h-1zM32 23h1v1h-1zM0 24h1v1h-1zM4 24h1v1h-1zM5 24h1v1h-1zM6 24h1v1h-1zM8 24h1v1h-1zM9 24h1v1h-1zM10 24h1v1h-1zM11 24h1v1h-1zM12 24h1v1h-1zM14 24h1v1h-1zM15 24h1v1h-1zM16 24h1v1h-1zM17 24h1v1h-1zM18 24h1v1h-1zM22 24h1v1h-1zM23 24h1v1h-1zM24 24h1v1h-1zM25 24h1v1h-1zM26 24h1v1h-1zM27 24h1v1h-1zM28 24h1v1h-1zM30 24h1v1h-1zM31 24h1v1h-1zM32 24h1v1h-1zM8 25h1v1h-1zM10 25h1v1h-1zM11 25h1v1h-1zM14 25h1v1h-1zM15 25h1v1h-1zM16 25h1v1h-1zM19 25h1v1h-1zM20 25h1v1h-1zM21 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM29 25h1v1h-1zM0 26h1v1h-1zM1 26h1v1h-1zM2 26h1v1h-1zM3 26h1v1h-1zM4 26h1v1h-1zM5 26h1v1h-1zM6 26h1v1h-1zM8 26h1v1h-1zM9 26h1v1h-1zM10 26h1v1h-1zM11 26h1v1h-1zM14 26h1v1h-1zM18 26h1v1h-1zM19 26h1v1h-1zM20 26h1v1h-1zM23 26h1v1h-1zM24 26h1v1h-1zM26 26h1v1h-1zM28 26h1v1h-1zM31 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM8 27h1v1h-1zM9 27h1v1h-1zM10 27h1v1h-1zM11 27h1v1h-1zM12 27h1v1h-1zM13 27h1v1h-1zM15 27h1v1h-1zM21 27h1v1h-1zM23 27h1v1h-1zM24 27h1v1h-1zM28 27h1v1h-1zM29 27h1v1h-1zM30 27h1v1h-1zM31 27h1v1h-1zM0 28h1v1h-1zM2 28h1v1h-1zM3 28h1v1h-1zM4 28h1v1h-1zM6 28h1v1h-1zM9 28h1v1h-1zM10 28h1v1h-1zM12 28h1v1h-1zM14 28h1v1h-1zM17 28h1v1h-1zM19 28h1v1h-1zM22 28h1v1h-1zM23 28h1v1h-1zM24 28h1v1h-1zM25 28h1v1h-1zM26 28h1v1h-1zM27 28h1v1h-1zM28 28h1v1h-1zM30 28h1v1h-1zM31 28h1v1h-1zM32 28h1v1h-1zM0 29h1v1h-1zM2 29h1v1h-1zM3 29h1v1h-1zM4 29h1v1h-1zM6 29h1v1h-1zM8 29h1v1h-1zM9 29h1v1h-1zM10 29h1v1h-1zM12 29h1v1h-1zM14 29h1v1h-1zM17 29h1v1h-1zM20 29h1v1h-1zM22 29h1v1h-1zM23 29h1v1h-1zM24 29h1v1h-1zM27 29h1v1h-1zM29 29h1v1h-1zM0 30h1v1h-1zM2 30h1v1h-1zM3 30h1v1h-1zM4 30h1v1h-1zM6 30h1v1h-1zM8 30h1v1h-1zM10 30h1v1h-1zM12 30h1v1h-1zM13 30h1v1h-1zM17 30h1v1h-1zM19 30h1v1h-1zM20 30h1v1h-1zM21 30h1v1h-1zM23 30h1v1h-1zM24 30h1v1h-1zM25 30h1v1h-1zM26 30h1v1h-1zM27 30h1v1h-1zM29 30h1v1h-1zM30 30h1v1h-1zM0 31h1v1h-1zM6 31h1v1h-1zM11 31h1v1h-1zM12 31h1v1h-1zM17 31h1v1h-1zM18 31h1v1h-1zM19 31h1v1h-1zM22 31h1v1h-1zM25 31h1v1h-1zM27 31h1v1h-1zM28 31h1v1h-1zM29 31h1v1h-1zM30 31h1v1h-1zM32 31h1v1h-1zM0 32h1v1h-1zM1 32h1v1h-1zM2 32h1v1h-1zM3 32h1v1h-1zM4 32h1v1h-1zM5 32h1v1h-1zM6 32h1v1h-1zM8 32h1v1h-1zM9 32h1v1h-1zM11 32h1v1h-1zM13 32h1v1h-1zM14 32h1v1h-1zM16 32h1v1h-1zM17 32h1v1h-1zM18 32h1v1h-1zM19 32h1v1h-1zM20 32h1v1h-1zM21 32h1v1h-1zM23 32h1v1h-1zM25 32h1v1h-1zM28 32h1v1h-1zM29 32h1v1h-1zM30 32h1v1h-1z"/></svg>'; /* QR of the personal bit link (same as in order.html) */
+  /* order number of an order sent from the customer page ('' for orders typed here, they have only an internal id) */
+  function orderNo(o) { return o.source === 'customer' ? String(o.ref || '') : ''; }
+  function orderNos(list) {
+    var out = [];
+    list.forEach(function (o) { var n = orderNo(o); if (n && out.indexOf(n) < 0) out.push(n); });
+    return out;
+  }
+  function orderNosEl(list) {
+    var ns = orderNos(list);
+    return ns.length ? el('div', { class: 'ono', text: (ns.length > 1 ? 'הזמנות: ' : 'מספר הזמנה: ') + ns.join(', ') }) : null;
+  }
   function showBitQr() { /* walk-in customer: show the bit QR, pick whose order it pays, mark it paid */
     var ov = el('div', { class: 'rfov' });
     var groups = [], gm = {};
@@ -310,6 +322,7 @@ main{padding:14px 12px 110px}
     groups.sort(function (a, b) { return b.last.localeCompare(a.last); });
     var qr = el('div', { class: 'bq-qr' }); qr.innerHTML = BIT_QR_SVG;
     var amt = el('div', { class: 'bq-amt' });
+    var note = el('div', { class: 'ph' });
     var sel = el('select', { class: 'bq-sel', 'aria-label': 'בחירת לקוח' });
     sel.appendChild(el('option', { value: '', text: 'בחר לקוח (לא חובה)' }));
     groups.forEach(function (g, i) { sel.appendChild(el('option', { value: String(i), text: (g.name || g.phone) + ' - ' + money(g.tot) })); });
@@ -318,6 +331,8 @@ main{padding:14px 12px 110px}
       var g = groups[+sel.value];
       amt.textContent = g ? 'לתשלום: ' + money(g.tot) : '';
       mark.style.display = g ? '' : 'none';
+      var ns = g ? orderNos(g.orders) : [];
+      note.textContent = ns.length ? 'בהערה בביט: הזמנה ' + ns.join(', ') : '';
     };
     if (groups.length) { sel.value = '0'; sel.onchange(); }
     mark.onclick = function () {
@@ -328,7 +343,7 @@ main{padding:14px 12px 110px}
     var cl = el('button', { class: 'btn sec', text: 'סגירה', style: 'width:100%' }); cl.onclick = function () { ov.remove(); };
     ov.appendChild(el('div', { class: 'rfbox bq', role: 'dialog', 'aria-label': 'תשלום בביט' }, [
       el('h3', { text: 'סורקים ומשלמים בביט' }),
-      qr, amt,
+      qr, amt, note,
       groups.length ? sel : null,
       mark, cl
     ]));
@@ -696,7 +711,7 @@ main{padding:14px 12px 110px}
       return;
     }
     app.appendChild(sortBox(sortH, [['date', 'תאריך אספקה (חדש קודם)'], ['name', 'שם לקוח'], ['phone', 'טלפון לקוח']], function (v) { sortH = v; render(); }));
-    var q = el('input', { type: 'search', placeholder: 'חיפוש לפי לקוח, קינוח או טלפון', style: 'width:100%;min-height:44px;font-size:16px;padding:0 12px;border:1px solid #E2C9A6;border-radius:8px;margin-bottom:12px;background:#fff' });
+    var q = el('input', { type: 'search', placeholder: 'חיפוש לפי לקוח, קינוח, טלפון או מספר הזמנה', style: 'width:100%;min-height:44px;font-size:16px;padding:0 12px;border:1px solid #E2C9A6;border-radius:8px;margin-bottom:12px;background:#fff' });
     var list = el('div');
     app.appendChild(q);
     app.appendChild(list);
@@ -725,14 +740,14 @@ main{padding:14px 12px 110px}
         var rows = e.orders.filter(function (o) {
           if (histCustomer !== null && o.customer !== histCustomer) return false;
           if (!term) return true;
-          return [o.customer, o.dessert, o.phone].join(' ').toLowerCase().indexOf(term) >= 0;
+          return [o.customer, o.dessert, o.phone, orderNo(o)].join(' ').toLowerCase().indexOf(term) >= 0;
         });
         if (!rows.length) return;
         shown++;
         var sum = rows.reduce(function (a, o) { return a + orderTotal(o); }, 0);
         var card = el('div', { class: 'card grp' });
         card.appendChild(el('div', { class: 'grp-h' }, [
-          el('div', null, [el('div', { class: 'nm', text: e.name || '(ללא שם)' }), el('div', { class: 'ph', text: e.phone })]),
+          el('div', null, [el('div', { class: 'nm', text: e.name || '(ללא שם)' }), el('div', { class: 'ph', text: e.phone }), orderNosEl(rows)]),
           el('div', { style: 'text-align:left' }, [el('div', { style: 'font-weight:500', text: 'סופק: ' + fmtDate(e.b.closedAt) }), el('div', { class: 'ph', text: rows.length + ' פריטים | ' + money(sum) })])
         ]));
         var body = el('div', { style: 'padding:0 14px 12px' });
@@ -741,7 +756,7 @@ main{padding:14px 12px 110px}
             el('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-weight:500' }, [
               el('span', { text: (o.dessert || '(ללא שם)') + ' x ' + num(o.qty) }),
               el('span', { text: money(orderTotal(o)) })]),
-            el('div', { style: 'font-size:13px;color:#7A6250', text: o.date ? 'הוזמן: ' + isoToDmy(o.date) : '' })
+            el('div', { style: 'font-size:13px;color:#7A6250', text: [o.date ? 'הוזמן: ' + isoToDmy(o.date) : '', orderNo(o) ? 'הזמנה ' + orderNo(o) : ''].filter(Boolean).join(' | ') })
           ]));
         });
         var acts = el('div', { class: 'acts', style: 'margin-top:8px' });
@@ -865,11 +880,11 @@ main{padding:14px 12px 110px}
         if (wait) mt = el('div', { class: 'mailtag wait', text: '✉ מייל ממתין לשליחה' + (wait + sent > 1 ? ' (' + wait + ' מתוך ' + (wait + sent) + ')' : '') });
         else if (sent) mt = el('div', { class: 'mailtag', text: '✉ נשלח מייל ✓' + (sent > 1 ? ' (' + sent + ' הזמנות)' : '') });
         card.appendChild(el('div', { class: 'grp-h' }, [
-          el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), mt])]),
+          el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), orderNosEl(g.orders), mt])]),
           el('div', { class: 'hacts' }, [pb, hb, tg])]));
         var tbl = el('table', { class: 'ord' });
         var head = el('tr');
-        ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון', ''].forEach(function (h) { head.appendChild(el('th', { text: h })); });
+        ['קינוח', 'כמות', 'מחיר', 'סה"כ', 'שם הלקוח', 'תאריך הזמנה', 'טלפון'].concat(orderNos(g.orders).length > 1 ? ['מספר הזמנה'] : [], ['']).forEach(function (h) { head.appendChild(el('th', { text: h })); });
         tbl.appendChild(el('thead', null, [head]));
         var body = el('tbody');
         g.orders.forEach(function (o) { body.appendChild(orderRow(o, g)); });
@@ -992,6 +1007,7 @@ main{padding:14px 12px 110px}
     tr.appendChild(cell('שם הלקוח', cust));
     tr.appendChild(cell('תאריך הזמנה', date));
     tr.appendChild(cell('טלפון', phone));
+    if (orderNos(g.orders).length > 1) tr.appendChild(cell('מספר הזמנה', el('b', { text: orderNo(o) || '-' }))); /* tells apart orders inside one card */
     var dv = el('button', { class: 'btn okl', text: 'סופק', 'aria-label': 'סופק - ' + (o.dessert || 'פריט') });
     dv.onclick = function () { deliver(o.customer || '', o.phone || '', [o.id]); };
     tr.appendChild(cell('', el('div', { class: 'rowacts' }, [dv, del])));

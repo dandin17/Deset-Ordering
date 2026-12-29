@@ -280,21 +280,23 @@ function ensureCustomersFromOrders_() {
  */
 function newOrderRef_(date) {
   var month = String(date).slice(0, 7), mm = month.slice(5), yy = month.slice(2, 4);
-  var props = PropertiesService.getScriptProperties();
-  var saved = String(props.getProperty('LAST_ORDER_SEQ') || '').split(':');
+  var saved = String(PropertiesService.getScriptProperties().getProperty('LAST_ORDER_SEQ') || '').split(':');
   var last = saved[0] === month ? Number(saved[1]) || 0 : 0;
-  if (!last) {
-    last = 100 + Math.floor(Math.random() * 300);
-    // property lost in the middle of a month: continue after the highest number already used
-    var re = new RegExp('^' + mm + '(\\d{3,4})' + yy + '$');
-    readOrders_().forEach(function (o) {
-      var m = o.source === 'customer' && o.ref.match(re);
-      if (m) last = Math.max(last, Number(m[1]));
-    });
-  }
-  var next = last + 1 + Math.floor(Math.random() * 3);
-  props.setProperty('LAST_ORDER_SEQ', month + ':' + next);
-  return mm + next + yy;
+  if (!last) last = 100 + Math.floor(Math.random() * 300);
+  // never go below a number that is already in the sheet, even if the saved one is missing or behind
+  var re = new RegExp('^' + mm + '(\\d{3,4})' + yy + '$');
+  readOrders_().forEach(function (o) {
+    var m = o.source === 'customer' && o.ref.match(re);
+    if (m) last = Math.max(last, Number(m[1]));
+  });
+  return mm + (last + 1 + Math.floor(Math.random() * 3)) + yy;
+}
+
+/** Record the number as used. Called only after the order itself was saved. */
+function saveOrderRef_(ref, date) {
+  try {
+    PropertiesService.getScriptProperties().setProperty('LAST_ORDER_SEQ', String(date).slice(0, 7) + ':' + ref.slice(2, -2));
+  } catch (e) { console.error('order number not recorded for ' + ref + ': ' + e); }
 }
 
 function placeOrder_(p) {
@@ -339,6 +341,7 @@ function placeOrder_(p) {
         batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '' } };
     });
     appendOrders_(lines.map(function (l) { return l.row; }));
+    saveOrderRef_(ref, date);
     upsertCustomer_(name, phone, email);
 
     var emailSent = false;

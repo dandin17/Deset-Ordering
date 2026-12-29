@@ -257,8 +257,16 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
         try { post({ action: 'bitPaid', ref: last.ref, phone: me.phone }).catch(function () {}); } catch (e) {}
         toast('הסכום ' + amt + ' הועתק - הדבק אותו בביט');
       };
-      app.appendChild(el('p', { class: 'hint center', text: 'בביט יש להקליד את הסכום ' + money(amt) + ' ובהערה את מספר ההזמנה ' + last.ref + '.' }));
+      app.appendChild(el('p', { class: 'hint center', text: 'בביט יש להזין את הסכום ' + money(amt) + ' ובהערה את מספר ההזמנה ' + last.ref + '.' }));
       app.appendChild(bit);
+      /* the bit link can not carry a note, so the customer copies the order number and pastes it */
+      var cpn = el('button', { class: 'btn sec', text: 'העתקת מספר ההזמנה להערה בביט', style: 'width:100%;margin-bottom:10px' });
+      cpn.onclick = function () {
+        var ok = function () { toast('מספר ההזמנה ' + last.ref + ' הועתק - הדבק אותו בהערה בביט'); };
+        var no = function () { toast('יש להקליד בהערה בביט: ' + last.ref); };
+        try { navigator.clipboard.writeText(String(last.ref)).then(ok, no); } catch (e) { no(); }
+      };
+      app.appendChild(cpn);
     }
     var nw = el('button', { class: 'btn', text: 'הזמנה חדשה', style: 'width:100%;margin-bottom:10px' });
     nw.onclick = function () { rows = [{ dessert: '', qty: 1 }]; view = 'order'; render(); };
