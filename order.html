@@ -261,7 +261,7 @@ h2{margin:4px 0 12px;font-size:20px;font-weight:500}
     var wd = el('input', { type: 'date', min: todayIso() });
     wd.value = want;
     wd.oninput = wd.onchange = function () { want = wd.value; };
-    var nt = el('textarea', { maxlength: '300', rows: '2', placeholder: 'למשל: אלרגיה לאגוזים, איסוף או משלוח, שעה נוחה' });
+    var nt = el('textarea', { maxlength: '300', rows: '2', placeholder: 'הקלד הערותיך כאן' });
     nt.value = note;
     nt.oninput = function () { note = nt.value; };
     app.appendChild(el('div', { class: 'card extra' }, [
