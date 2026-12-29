@@ -7,7 +7,9 @@
 // ADMIN_KEY is NOT stored in this file (the code is public on GitHub).
 // Set it in the Apps Script editor: Project Settings > Script Properties > ADMIN_KEY.
 var SHOP_NAME = 'הזמנות קינוחים';                  // sender name and title in the confirmation email
-var NOTIFY_OWNER = false;                          // true = also email yourself on every customer order
+var NOTIFY_OWNER = true;                           // true = email the owner on every order sent from the order page.
+// The mail goes to the Google account that runs this script. To use another address, set the
+// Script Property OWNER_EMAIL (do not write an address here, the code is public).
 var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                                 // leave empty if the script was opened from the sheet (Extensions > Apps Script). If you created a separate script, paste the sheet id here (the long text between /d/ and /edit in the sheet address)
 // ==================================
 
@@ -314,7 +316,8 @@ function placeOrder_(p) {
       try { sendConfirmation_(email, name, ref, date, lines, total); emailSent = true; } catch (e) { emailSent = false; }
     }
     if (NOTIFY_OWNER) {
-      try { sendOwnerNotice_(name, phone, ref, lines, total); } catch (e) { /* ignore */ }
+      // The order is already saved: a mail failure must never fail the order.
+      try { sendOwnerNotice_(name, phone, email, ref, date, lines, total); } catch (e) { console.error('owner notice failed for ' + ref + ': ' + e); }
     }
     return {
       ok: true, ref: ref, date: date, total: total, emailSent: emailSent,
@@ -388,10 +391,24 @@ function sendConfirmation_(email, name, ref, date, lines, total) {
   MailApp.sendEmail({ to: email, subject: SHOP_NAME + ' - אישור הזמנה ' + ref, htmlBody: html, name: SHOP_NAME });
 }
 
-function sendOwnerNotice_(name, phone, ref, lines, total) {
-  var html = '<div dir="rtl" style="font-family:Arial,sans-serif"><p>הזמנה חדשה מ-' + esc_(name) + ' (' + esc_(phone) + ')</p>' +
-    itemsTable_(lines) + '<p><b>סה"כ: ' + total + ' ₪</b></p></div>';
-  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'הזמנה חדשה ' + ref, htmlBody: html, name: SHOP_NAME });
+function ownerEmail_() {
+  return String(PropertiesService.getScriptProperties().getProperty('OWNER_EMAIL') || '').trim() ||
+    Session.getEffectiveUser().getEmail();
+}
+
+function sendOwnerNotice_(name, phone, email, ref, date, lines, total) {
+  var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
+  var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
+    '<h2 style="color:#7A2336">הזמנה חדשה</h2>' +
+    '<p><b>פרטי הלקוח</b><br>שם: ' + esc_(name) +
+    '<br>טלפון: <span dir="ltr">' + esc_(phone) + '</span>' +
+    '<br>אימייל: ' + (email ? '<span dir="ltr">' + esc_(email) + '</span>' : 'לא הוזן') + '</p>' +
+    '<p><b>פרטי ההזמנה</b><br>מספר הזמנה: ' + esc_(ref) + '<br>תאריך: ' + esc_(when) + '</p>' +
+    itemsTable_(lines) +
+    '<p style="font-size:18px"><b>סה"כ: ' + total + ' ₪</b></p></div>';
+  var msg = { to: ownerEmail_(), subject: 'הזמנה חדשה מ-' + name + ' - ' + total + ' ₪ (' + ref + ')', htmlBody: html, name: SHOP_NAME };
+  if (email) msg.replyTo = email;
+  MailApp.sendEmail(msg);
 }
 
 // ---------- owner sync ----------
