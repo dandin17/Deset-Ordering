@@ -17,12 +17,12 @@ var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                  
 var COLS = {
   Desserts: ['name', 'price', 'pair', 'off'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed']
+  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed', 'want', 'note', 'req']
 };
 var TEXT_COLS = {
-  Desserts: ['name'],
+  Desserts: ['name', 'off'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed']
+  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req']
 };
 var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
 
@@ -51,7 +51,7 @@ function handle_(p) {
   var out;
   try {
     switch (p.action) {
-      case 'menu': out = { ok: true, desserts: menu_(), soldOut: soldOut_() }; break;
+      case 'menu': out = { ok: true, desserts: menu_(), soldOut: soldOut_(), idem: true }; break; // idem: a repeated 'order' with the same req is safe
       case 'order': out = placeOrder_(p); break;
       case 'history': out = history_(p); break;
       case 'bitPaid': out = bitPaid_(p); break;
@@ -166,6 +166,19 @@ function phoneKey_(s) {
 function cleanName_(n) {
   return String(n == null ? '' : n).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
 }
+/** Free text from the customer. A leading "=" is dropped so Sheets never reads it as a formula. */
+function note_(s) { return str_(s, 300).replace(/^[=\s]+/, ''); }
+/** Requested date: '' or yyyy-MM-dd, never a day that already passed. */
+function wantDate_(s) {
+  var v = str_(s, 10);
+  if (!v) return '';
+  var m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  var t = m && new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+  if (!t || t.toISOString().slice(0, 10) !== v) throw new Error('התאריך הרצוי לא תקין');
+  if (v < Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd')) throw new Error('התאריך הרצוי כבר עבר');
+  return v;
+}
+function dmy_(v) { return String(v || '').replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1'); }
 function esc_(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -185,7 +198,7 @@ function readOrders_() {
     o.qty = num_(o.qty);
     o.price = num_(o.price);
     o.pair = num_(o.pair);
-    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
+    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
     return o;
   });
 }
@@ -216,7 +229,9 @@ function cleanOrder_(o) {
     closedAt: str_(o.closedAt, 40),
     created: str_(o.created, 40),
     paid: str_(o.paid, 10),
-    pair: Math.min(num_(o.pair), 1000000)
+    pair: Math.min(num_(o.pair), 1000000),
+    want: str_(o.want, 10),
+    note: note_(o.note)
   };
 }
 
@@ -312,10 +327,16 @@ function placeOrder_(p) {
   if (phoneKey_(phone).length < 9) throw new Error('טלפון לא תקין');
   if (email && !validEmail_(email)) throw new Error('אימייל לא תקין');
   var items = Array.isArray(p.items) ? p.items.slice(0, 40) : [];
+  var req = str_(p.req, 60);
+  var note = note_(p.note);
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    // Same request sent again (the customer did not get our answer): return the saved order, never save it twice.
+    var saved = req ? savedOrder_(req) : null;
+    if (saved) return saved;
+    var want = wantDate_(p.want);
     var menu = {};
     var pairs = {};
     menu_().forEach(function (d) { menu[d.name] = d.price; pairs[d.name] = d.pair; });
@@ -345,7 +366,8 @@ function placeOrder_(p) {
       return { dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn], total: t, row: {
         id: rowKey + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
         customer: name, date: date, phone: phone, email: email, source: 'customer',
-        batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '' } };
+        batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '',
+        want: want, note: note, req: req } };
     });
     appendOrders_(lines.map(function (l) { return l.row; }));
     saveOrderRef_(ref, date);
@@ -353,19 +375,32 @@ function placeOrder_(p) {
 
     var emailSent = false;
     if (email) {
-      try { sendConfirmation_(email, name, phone, ref, date, lines, total); emailSent = true; } catch (e) { emailSent = false; }
+      try { sendConfirmation_(email, name, phone, ref, date, lines, total, want, note); emailSent = true; } catch (e) { emailSent = false; }
     }
     if (NOTIFY_OWNER) {
       // The order is already saved: a mail failure must never fail the order.
-      notifyOwnerOnce_(name, phone, email, ref, date, lines, total);
+      notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note);
     }
     return {
-      ok: true, ref: ref, date: date, total: total, emailSent: emailSent,
+      ok: true, ref: ref, date: date, total: total, emailSent: emailSent, want: want, note: note,
       items: lines.map(function (l) { return { dessert: l.dessert, qty: l.qty, price: l.price, pair: l.pair, total: l.total }; })
     };
   } finally {
     lock.releaseLock();
   }
+}
+
+/** The order that was already saved for this request id, in the same shape placeOrder_ returns, or null. */
+function savedOrder_(req) {
+  var rows = readOrders_().filter(function (o) { return o.req === req; });
+  if (!rows.length) return null;
+  var total = 0;
+  var items = rows.map(function (o) {
+    var t = lineTotal_(o.qty, o.price, o.pair);
+    total += t;
+    return { dessert: o.dessert, qty: o.qty, price: o.price, pair: o.pair, total: t };
+  });
+  return { ok: true, repeat: true, ref: rows[0].ref, date: rows[0].date, total: total, want: rows[0].want, note: rows[0].note, items: items };
 }
 
 /** Customer pressed the bit button after ordering: mark that order (matched by ref + phone) as paid by bit. */
@@ -397,12 +432,17 @@ function history_(p) {
     if (o.email && o.email.toLowerCase() !== em) return;
     var key = o.ref || o.id;
     if (!groups[key]) {
-      groups[key] = { ref: key, date: o.date, created: o.created, items: [], total: 0 };
+      // no: number to show (orders typed by the owner have none). open: not delivered yet. The note is left out on
+      // purpose: without an email on the order, a phone number alone is enough to read this list.
+      groups[key] = { ref: key, no: o.source === 'customer' ? o.ref : '', date: o.date, created: o.created, want: o.want,
+        paid: true, open: false, items: [], total: 0 };
       list.push(groups[key]);
     }
     var t = lineTotal_(o.qty, o.price, o.pair);
     groups[key].items.push({ dessert: o.dessert, qty: o.qty, price: o.price, total: t });
     groups[key].total += t;
+    if (o.paid !== 'bit') groups[key].paid = false;
+    if (!o.batch) groups[key].open = true;
   });
   list.sort(function (a, b) { return String(b.created || b.date).localeCompare(String(a.created || a.date)); });
   return { ok: true, orders: list.slice(0, 50) };
@@ -421,7 +461,7 @@ function itemsTable_(lines) {
 }
 
 /** Customer confirmation mail design: the app colors, inline styles and tables only (mail apps ignore most other CSS). */
-function customerMailHtml_(name, phone, email, ref, date, lines, total) {
+function customerMailHtml_(name, phone, email, ref, date, lines, total, want, note) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3/$2/$1 $4');
   var cell = 'padding:11px 6px;border-bottom:1px solid #EBD7BC;font-size:15px;color:#3E2A1E;';
   var th = 'padding:9px 6px;font-size:13px;font-weight:600;color:#5C4030;background:#FBF1EC;';
@@ -451,7 +491,8 @@ function customerMailHtml_(name, phone, email, ref, date, lines, total) {
     '<tr><td align="right" style="padding:20px 20px 6px">' + title('הפרטים שלך') + tbl +
       field('שם', esc_(name)) + field('טלפון', ltr(phone)) + field('אימייל', email ? ltr(email) : 'לא הוזן') + '</table></td></tr>' +
     '<tr><td align="right" style="padding:14px 20px 6px">' + title('פרטי ההזמנה') + tbl +
-      field('מספר הזמנה', ltr(ref)) + field('תאריך', ltr(when)) + '</table></td></tr>' +
+      field('מספר הזמנה', ltr(ref)) + field('תאריך', ltr(when)) +
+      (want ? field('תאריך רצוי', ltr(dmy_(want))) : '') + (note ? field('הערה', esc_(note)) : '') + '</table></td></tr>' +
     '<tr><td style="padding:8px 20px 18px">' + tbl +
       '<tr><th align="right" style="' + th + '">קינוח</th><th align="center" style="' + th + '">כמות</th>' +
       '<th align="center" style="' + th + '">מחיר</th><th align="left" style="' + th + '">סה"כ</th></tr>' + rows + '</table></td></tr>' +
@@ -462,11 +503,11 @@ function customerMailHtml_(name, phone, email, ref, date, lines, total) {
     '<div style="text-align:center;font-size:12px;color:#7A6250;padding-top:12px">מייל זה נשלח אוטומטית.</div></div>';
 }
 
-function sendConfirmation_(email, name, phone, ref, date, lines, total) {
+function sendConfirmation_(email, name, phone, ref, date, lines, total, want, note) {
   MailApp.sendEmail({
     to: email,
     subject: SHOP_NAME + ' - אישור הזמנה ' + ref,
-    htmlBody: customerMailHtml_(name, phone, email, ref, date, lines, total),
+    htmlBody: customerMailHtml_(name, phone, email, ref, date, lines, total, want, note),
     name: SHOP_NAME
   });
 }
@@ -481,9 +522,9 @@ function ownerEmail_() {
  * empty = no mail needed (orders typed by the owner, and orders from before this column existed).
  * Call only while holding the script lock, so the same order can not be mailed twice in parallel.
  */
-function notifyOwnerOnce_(name, phone, email, ref, date, lines, total) {
+function notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note) {
   try {
-    sendOwnerNotice_(name, phone, email, ref, date, lines, total);
+    sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note);
     markMailed_(ref);
     return true;
   } catch (e) {
@@ -521,18 +562,20 @@ function retryOwnerMails_() {
       total += t;
       return { dessert: o.dessert, qty: o.qty, price: o.price, pair: o.pair, total: t };
     });
-    if (!notifyOwnerOnce_(f.customer, f.phone, f.email, f.ref, f.date, lines, total)) return;
+    if (!notifyOwnerOnce_(f.customer, f.phone, f.email, f.ref, f.date, lines, total, f.want, f.note)) return;
   }
 }
 
-function sendOwnerNotice_(name, phone, email, ref, date, lines, total) {
+function sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
   var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
     '<h2 style="color:#7A2336">הזמנה חדשה</h2>' +
     '<p><b>פרטי הלקוח</b><br>שם: ' + esc_(name) +
     '<br>טלפון: <span dir="ltr">' + esc_(phone) + '</span>' +
     '<br>אימייל: ' + (email ? '<span dir="ltr">' + esc_(email) + '</span>' : 'לא הוזן') + '</p>' +
-    '<p><b>פרטי ההזמנה</b><br>מספר הזמנה: ' + esc_(ref) + '<br>תאריך: ' + esc_(when) + '</p>' +
+    '<p><b>פרטי ההזמנה</b><br>מספר הזמנה: ' + esc_(ref) + '<br>תאריך: ' + esc_(when) +
+    (want ? '<br><b>תאריך רצוי: ' + esc_(dmy_(want)) + '</b>' : '') +
+    (note ? '<br><b>הערה: ' + esc_(note) + '</b>' : '') + '</p>' +
     itemsTable_(lines) +
     '<p style="font-size:18px"><b>סה"כ: ' + total + ' ₪</b></p></div>';
   var msg = { to: ownerEmail_(), subject: 'הזמנה חדשה מ-' + name + ' - ' + total + ' ₪ (' + ref + ')', htmlBody: html, name: SHOP_NAME };
@@ -602,7 +645,8 @@ function sync_(p) {
         if (Object.prototype.hasOwnProperty.call(idx, r.id)) {
           var old = rows[idx[r.id]];
           r.created = old.created || r.created || new Date().toISOString();
-          r.mailed = old.mailed; // only the server sets it
+          // only the server sets these, the admin page can not change them
+          r.mailed = old.mailed; r.want = old.want; r.note = old.note; r.req = old.req;
           if (o.pair === undefined) r.pair = old.pair; // sent by a page that does not know the deal price
           rows[idx[r.id]] = r;
         } else {
