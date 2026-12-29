@@ -134,7 +134,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.8.2'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.8.3'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -818,9 +818,7 @@ main{padding:14px 12px 110px}
       state.orders.push({ id: id, ref: id, dessert: '', qty: 1, price: 0, pair: 0, customer: '', date: nowStamp(), phone: '', email: '', source: 'owner', created: new Date().toISOString() });
       save(); render();
     };
-    var exp = el('button', { class: 'btn sec', text: 'ייצוא לאקסל' });
-    exp.onclick = exportCsv;
-    bar.appendChild(el('div', { class: 'acts' }, [exp, add]));
+    bar.appendChild(el('div', { class: 'acts' }, [add]));
     app.appendChild(bar);
 
     var wrap = el('div');
@@ -906,6 +904,9 @@ main{padding:14px 12px 110px}
     var ar = el('button', { class: 'btn', text: 'שמירה להיסטוריה והזמנה חדשה' });
     ar.onclick = archiveOrders;
     app.appendChild(el('div', { class: 'acts', style: 'margin-top:14px' }, [ar]));
+    var exp = el('button', { class: 'btn sec', text: 'ייצוא לאקסל' });
+    exp.onclick = exportCsv;
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [exp]));
 
     var bk = el('button', { class: 'btn sec', text: 'גיבוי' });
     bk.onclick = exportBackup;
