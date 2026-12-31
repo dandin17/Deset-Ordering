@@ -69,6 +69,8 @@ tr.cust td{background:#FFF8EC}
 .grp.paid,.grp.paid .grp-h,.grp.paid td{background:#E6F4E1}
 .paidtag{font:inherit;font-size:14px;font-weight:700;color:#2F6B2A;white-space:nowrap;background:#fff;border:1px solid #2F6B2A;border-radius:16px;padding:6px 10px;cursor:pointer}
 .ono{font-size:13px;font-weight:600;color:#5C4030;margin-top:2px}
+.confs{display:flex;flex-direction:column;gap:8px;padding:10px 14px;background:#FFE9C7;border-bottom:1px solid #EBD7BC}
+.confs .cf{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#7A4A00}.confs small{display:block;font-size:13px}
 .wants{display:flex;flex-direction:column;gap:6px;padding:10px 14px;background:#FFF3D6;border-bottom:1px solid #EBD7BC;font-size:15px;line-height:1.45}
 .wants .d{font-weight:700;color:#7A4A00}.wants .n{overflow-wrap:anywhere}.wants .r{font-size:13px;color:#7A6250}
 .avail{min-height:34px;width:100%;border:1px solid #2F6B2A;border-radius:8px;background:#fff;color:#2F6B2A;font-size:14px;font-weight:600;cursor:pointer}
@@ -173,7 +175,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.9.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.10.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -467,10 +469,10 @@ main{padding:14px 12px 110px}
   function normRow(o, batch, closedAt) {
     return { id: o.id, ref: o.ref || o.id, dessert: o.dessert || '', qty: num(o.qty), price: num(o.price), pair: num(o.pair),
       customer: o.customer || '', date: o.date || '', phone: o.phone || '', email: o.email || '',
-      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '', mailed: o.mailed || '', want: o.want || '', note: o.note || '' /* these three are set by the server only */ };
+      source: o.source || 'owner', batch: batch || '', closedAt: closedAt || '', created: o.created || '', paid: o.paid || '', mailed: o.mailed || '', want: o.want || '', note: o.note || '' /* these three are set by the server only */, conf: o.conf || '' /* 'wait' = not confirmed in WhatsApp yet, 'yes' = confirmed here */ };
   }
   function sigRow(r) {
-    return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '', num(r.pair)]);
+    return JSON.stringify([r.id, r.ref, r.dessert, r.qty, r.price, r.customer, r.date, r.phone, r.email, r.source, r.batch, r.closedAt, r.paid || '', num(r.pair), r.conf || '']);
   }
   /* a snapshot saved by an older version has fewer columns: an empty new column is not a local edit */
   function sameRow(old, sig) {
@@ -623,6 +625,7 @@ main{padding:14px 12px 110px}
     api(body).then(function (res) {
       syncing = false;
       if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      gotWa(res);
       applyServer(res.state, ops && ops.dessertOps && res.dessertOps ? sent : null);
       setStatus('ok');
       if (again) { again = false; push(false); }
@@ -638,6 +641,7 @@ main{padding:14px 12px 110px}
     api({ action: 'sync', key: cfg.key }).then(function (res) {
       syncing = false;
       if (!res || !res.ok) throw new Error((res && res.error) || 'error');
+      gotWa(res);
       var st = res.state;
       if (!cfg.init) {
         var serverHas = st.orders.length || st.customers.length || st.desserts.some(function (d) { return d.price > 0; });
@@ -674,6 +678,36 @@ main{padding:14px 12px 110px}
     snap = { rows: {}, desserts: null, customers: null }; saveSnap();
     cfg = { url: u, key: k, init: false };
     saveCfg(); start();
+  }
+  /* the number customers confirm to is kept on the server only (the code is public) */
+  function gotWa(res) { if (typeof res.wa === 'string' && cfg.wa !== res.wa) { cfg.wa = res.wa; saveCfg(); needRender = true; } }
+  function setWa() {
+    if (!remote()) { toast('קודם מתחברים לשרת'); return; }
+    if (syncing) { toast('מסנכרן, נסה שוב בעוד רגע'); return; }
+    var v = prompt('מספר הוואטסאפ שאליו לקוחות שולחים אישור הזמנה. להשאיר ריק כדי לבטל את שלב האישור:', cfg.wa ? '0' + cfg.wa.slice(3) : '');
+    if (v === null) return;
+    api({ action: 'sync', key: cfg.key, wa: v.trim() }).then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || '');
+      if (typeof res.wa !== 'string') throw new Error('השרת עדיין לא עודכן');
+      gotWa(res); render();
+      toast(res.wa ? 'המספר נשמר. הזמנות חדשות ימתינו לאישור' : 'שלב האישור בוטל');
+    }).catch(function (e) { toast('המספר לא נשמר: ' + ((e && e.message) || 'שגיאה')); });
+  }
+  /* one line per order that waits for the customer's WhatsApp message */
+  function confEl(list) {
+    var seen = {}, kids = [];
+    list.forEach(function (o) {
+      if (o.conf !== 'wait' || seen[o.ref]) return;
+      seen[o.ref] = 1;
+      var b = el('button', { class: 'btn ok', text: 'אישור', 'aria-label': 'אישור הזמנה ' + o.ref });
+      b.onclick = function () {
+        if (!confirm('הגיעה הודעת וואטסאפ עם מספר ההזמנה ' + o.ref + ' מהטלפון ' + o.phone + '?')) return;
+        state.orders.forEach(function (x) { if (x.ref === o.ref && x.conf === 'wait') x.conf = 'yes'; });
+        save(); render(); toast('הזמנה ' + o.ref + ' אושרה');
+      };
+      kids.push(el('div', { class: 'cf' }, [el('span', null, [el('b', { text: 'ממתינה לאישור בוואטסאפ' }), el('small', { text: 'הזמנה ' + o.ref })]), b]));
+    });
+    return kids.length ? el('div', { class: 'confs' }, kids) : null;
   }
   function customerLink() {
     var base = location.href.split('#')[0].split('?')[0].replace(/[^\/]*$/, '');
@@ -1012,6 +1046,8 @@ main{padding:14px 12px 110px}
         card.appendChild(el('div', { class: 'grp-h' }, [
           el('div', { class: 'who' }, [el('div', null, [el('div', { class: 'nm', text: g.name || '(ללא שם)' }), el('div', { class: 'ph', text: g.phone }), orderNosEl(g.orders), mt])]),
           el('div', { class: 'hacts' }, [pb, hb, tg])]));
+        var gc = confEl(g.orders);
+        if (gc) card.appendChild(gc);
         var gw = wantsEl(g.orders);
         if (gw) card.appendChild(gw);
         var tbl = el('table', { class: 'ord' });
@@ -1056,9 +1092,12 @@ main{padding:14px 12px 110px}
     lk.onclick = copyLink;
     var wa = el('button', { class: 'btn sec', text: 'שליחה בוואטסאפ' });
     wa.onclick = function () { sendWhatsapp('', ''); };
+    var wn = el('button', { class: 'btn sec', text: cfg.wa ? 'אישור הזמנות בוואטסאפ: 0' + cfg.wa.slice(3) : 'אישור הזמנות בוואטסאפ: כבוי, לחץ להגדרת מספר', style: 'width:100%' });
+    wn.onclick = setWa;
     var rf = el('button', { class: 'btn sec', text: 'רענון' });
     rf.onclick = function () { if (remote()) push(true); else toast('לא מחובר לשרת'); checkUpdate(true); };
     app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [cn, lk, wa, rf]));
+    app.appendChild(el('div', { class: 'acts', style: 'margin-top:8px' }, [wn]));
 
     app.appendChild(el('div', { class: 'note', text: 'ההזמנות מקובצות לפי לקוח (שם וטלפון). סופק בכותרת מעביר את כל ההזמנה להיסטוריה, וסופק ליד קינוח מעביר רק אותו. שורות בצבע בהיר הגיעו מלקוחות דרך הקישור. שינוי שם קינוח בשורה (שלא קיים ברשימה) מעדכן אותו גם ברשימת הקינוחים. שם הלקוח והטלפון נשמרים בדף הלקוחות.' }));
     updateSummary();
