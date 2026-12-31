@@ -17,12 +17,12 @@ var SHEET_ID = '1fMsZStdz7jFdYqezlhulDigRAGHFv7G8_mPkHXsMcBM';                  
 var COLS = {
   Desserts: ['name', 'price', 'pair', 'off'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed', 'want', 'note', 'req']
+  Orders: ['id', 'ref', 'dessert', 'qty', 'price', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'pair', 'mailed', 'want', 'note', 'req', 'conf', 'dev']
 };
 var TEXT_COLS = {
   Desserts: ['name', 'off'],
   Customers: ['name', 'phone', 'email'],
-  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req']
+  Orders: ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req', 'conf', 'dev']
 };
 var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
 
@@ -71,7 +71,118 @@ function adminKey_() {
 function checkKey_(p) {
   var adminKey = adminKey_();
   if (!adminKey) throw new Error('ADMIN_KEY script property is not set');
-  if (!p.key || String(p.key) !== adminKey) throw new Error('unauthorized');
+  if (p.key && String(p.key) === adminKey) return; // the right key always works, wrong guesses never lock the owner out
+  var n = countUp_('badkey', 21600);
+  if (n === BAD_KEY_ALERT) alertBadKeys_(n);
+  Utilities.sleep(1000);
+  throw new Error('unauthorized');
+}
+
+// ---------- limits ----------
+var MAX_PHONE_HOUR = 5;     // orders per phone in one hour
+var MAX_PHONE_DAY = 10;     // orders per phone in 24 hours
+var MAX_ALL_HOUR = 60;      // orders from all customers together in one hour
+var MAX_MAIL_DAY = 3;       // confirmation mails to one address in 24 hours
+var MAIL_RESERVE = 40;      // daily mails kept for the owner's notices, customers get none below this
+var BAD_KEY_ALERT = 20;     // wrong admin keys (in about 6 hours) that send the owner a warning mail
+var MAX_BAD_REF = 5;        // wrong order numbers per phone (in about 6 hours) when opening history on a new device
+
+/** Counter that expires. Returns the new count. A cache failure must never fail the request. */
+function countUp_(name, seconds) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var n = (Number(cache.get(name)) || 0) + 1;
+    cache.put(name, String(n), seconds);
+    return n;
+  } catch (e) { return 1; }
+}
+function countOf_(name) {
+  try { return Number(CacheService.getScriptCache().get(name)) || 0; } catch (e) { return 0; }
+}
+
+function alertBadKeys_(n) {
+  try {
+    MailApp.sendEmail({ to: ownerEmail_(), name: SHOP_NAME, subject: SHOP_NAME + ' - ניסיונות כניסה לניהול',
+      htmlBody: '<div dir="rtl" style="font-family:Arial,sans-serif">היו ' + n + ' ניסיונות כניסה לדף הניהול עם מפתח שגוי. אם זה לא היית אתה, כדאי להחליף את מפתח הניהול (ADMIN_KEY).</div>' });
+  } catch (e) { console.error('bad key alert failed: ' + e); }
+}
+
+/** Stops floods. Counted from the saved orders. Call only while holding the script lock. */
+function checkOrderLimits_(rows, phone) {
+  var pk = phoneKey_(phone), now = Date.now(), all = {}, hour = {}, day = {};
+  rows.forEach(function (o) {
+    if (o.source !== 'customer') return;
+    var age = now - Date.parse(o.created);
+    if (!(age < 864e5)) return;
+    var mine = phoneKey_(o.phone) === pk;
+    if (age < 36e5) all[o.ref] = 1;
+    if (mine && age < 36e5) hour[o.ref] = 1;
+    if (mine) day[o.ref] = 1;
+  });
+  if (Object.keys(hour).length >= MAX_PHONE_HOUR || Object.keys(day).length >= MAX_PHONE_DAY) {
+    throw new Error('נשלחו כבר הרבה הזמנות מהטלפון הזה. נסה שוב מאוחר יותר או צור קשר עם המוכר');
+  }
+  if (Object.keys(all).length >= MAX_ALL_HOUR) throw new Error('יש כרגע עומס הזמנות. נסה שוב בעוד שעה');
+}
+
+/** May a confirmation mail go to this address now? rows = the orders saved before this one. */
+function mailAllowed_(rows, email) {
+  var refs = {}, now = Date.now();
+  rows.forEach(function (o) {
+    if (o.source === 'customer' && o.email.toLowerCase() === email && now - Date.parse(o.created) < 864e5) refs[o.ref] = 1;
+  });
+  if (Object.keys(refs).length >= MAX_MAIL_DAY) return false;
+  try { return MailApp.getRemainingDailyQuota() > MAIL_RESERVE; } catch (e) { return true; }
+}
+
+// ---------- WhatsApp confirmation ----------
+/**
+ * The number customers write to, digits only with 972, or '' = the confirmation step is off.
+ * Kept in the Script Property OWNER_WHATSAPP and set from the admin page (never write it here, the code is public).
+ */
+function ownerWhatsapp_() {
+  return String(PropertiesService.getScriptProperties().getProperty('OWNER_WHATSAPP') || '');
+}
+function setOwnerWhatsapp_(v) {
+  var d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d) {
+    d = '972' + phoneKey_(d).slice(1);
+    if (!/^9725\d{8}$/.test(d)) throw new Error('מספר וואטסאפ לא תקין');
+  }
+  PropertiesService.getScriptProperties().setProperty('OWNER_WHATSAPP', d);
+}
+function confirmText_(ref, name, total) {
+  return 'שלום, אני מאשר/ת את הזמנה מספר ' + ref + '\nשם: ' + name + '\nסה"כ: ' + total + ' ₪';
+}
+function confirmUrl_(wa, ref, name, total) {
+  return 'https://wa.me/' + wa + '?text=' + encodeURIComponent(confirmText_(ref, name, total));
+}
+
+// ---------- whose order is it ----------
+/** Random id the order page keeps on the customer's device. 'none' = sent by a page that has no id. */
+function dev_(v) { var d = str_(v, 64); return /^[0-9a-f]{32,64}$/.test(d) ? d : 'none'; }
+
+/**
+ * Returns a function(row) that says if this device may see the row:
+ * - rows ordered from this device, or
+ * - every row of the phone, once the device shows it belongs to the real owner of the phone: it made, or knows the
+ *   number of, an order that can be trusted. Trusted = confirmed in WhatsApp, or saved before 1.10.0 (no dev at all).
+ */
+function ownerOf_(rows, p) {
+  var pk = phoneKey_(p.phone), dev = dev_(p.dev), proof = str_(p.proof, 60), all = false;
+  if (pk.length < 9) throw new Error('טלפון לא תקין');
+  var mine = rows.filter(function (o) { return phoneKey_(o.phone) === pk; });
+  function trusted(o) { return o.source === 'customer' && (o.conf === 'yes' || !o.dev); }
+  if (dev !== 'none') all = mine.some(function (o) { return o.dev === dev && trusted(o); });
+  if (!all && proof) {
+    var key = 'badref:' + pk;
+    if (countOf_(key) >= MAX_BAD_REF) throw new Error('יותר מדי ניסיונות. נסה שוב מאוחר יותר');
+    all = mine.some(function (o) { return o.ref === proof && trusted(o); });
+    if (!all) countUp_(key, 21600);
+  }
+  return function (o) {
+    return phoneKey_(o.phone) === pk && (all || (dev !== 'none' && o.dev === dev));
+  };
 }
 
 // ---------- sheet helpers ----------
@@ -198,7 +309,7 @@ function readOrders_() {
     o.qty = num_(o.qty);
     o.price = num_(o.price);
     o.pair = num_(o.pair);
-    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
+    ['id', 'ref', 'dessert', 'customer', 'date', 'phone', 'email', 'source', 'batch', 'closedAt', 'created', 'paid', 'mailed', 'want', 'note', 'req', 'conf', 'dev'].forEach(function (k) { o[k] = String(o[k] == null ? '' : o[k]); });
     return o;
   });
 }
@@ -231,7 +342,8 @@ function cleanOrder_(o) {
     paid: str_(o.paid, 10),
     pair: Math.min(num_(o.pair), 1000000),
     want: str_(o.want, 10),
-    note: note_(o.note)
+    note: note_(o.note),
+    conf: o.conf === 'yes' ? 'yes' : ''
   };
 }
 
@@ -336,7 +448,10 @@ function placeOrder_(p) {
     // Same request sent again (the customer did not get our answer): return the saved order, never save it twice.
     var saved = req ? savedOrder_(req) : null;
     if (saved) return saved;
+    var before = readOrders_();
+    checkOrderLimits_(before, phone);
     var want = wantDate_(p.want);
+    var wa = ownerWhatsapp_();
     var menu = {};
     var pairs = {};
     menu_().forEach(function (d) { menu[d.name] = d.price; pairs[d.name] = d.pair; });
@@ -367,22 +482,22 @@ function placeOrder_(p) {
         id: rowKey + '-' + (i + 1), ref: ref, dessert: dn, qty: merged[dn], price: menu[dn], pair: pairs[dn] || '',
         customer: name, date: date, phone: phone, email: email, source: 'customer',
         batch: '', closedAt: '', created: created, mailed: NOTIFY_OWNER ? 'pending' : '',
-        want: want, note: note, req: req } };
+        want: want, note: note, req: req, conf: wa ? 'wait' : '', dev: dev_(p.dev) } };
     });
     appendOrders_(lines.map(function (l) { return l.row; }));
     saveOrderRef_(ref, date);
     upsertCustomer_(name, phone, email);
 
     var emailSent = false;
-    if (email) {
-      try { sendConfirmation_(email, name, phone, ref, date, lines, total, want, note); emailSent = true; } catch (e) { emailSent = false; }
+    if (email && mailAllowed_(before, email)) {
+      try { sendConfirmation_(email, name, phone, ref, date, lines, total, want, note, wa); emailSent = true; } catch (e) { emailSent = false; }
     }
     if (NOTIFY_OWNER) {
       // The order is already saved: a mail failure must never fail the order.
-      notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note);
+      notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note, wa ? 'wait' : '');
     }
     return {
-      ok: true, ref: ref, date: date, total: total, emailSent: emailSent, want: want, note: note,
+      ok: true, ref: ref, date: date, total: total, emailSent: emailSent, want: want, note: note, conf: wa ? 'wait' : '', wa: wa,
       items: lines.map(function (l) { return { dessert: l.dessert, qty: l.qty, price: l.price, pair: l.pair, total: l.total }; })
     };
   } finally {
@@ -400,7 +515,8 @@ function savedOrder_(req) {
     total += t;
     return { dessert: o.dessert, qty: o.qty, price: o.price, pair: o.pair, total: t };
   });
-  return { ok: true, repeat: true, ref: rows[0].ref, date: rows[0].date, total: total, want: rows[0].want, note: rows[0].note, items: items };
+  return { ok: true, repeat: true, ref: rows[0].ref, date: rows[0].date, total: total, want: rows[0].want, note: rows[0].note, conf: rows[0].conf,
+    wa: rows[0].conf === 'wait' ? ownerWhatsapp_() : '', items: items };
 }
 
 /** Customer pressed the bit button after ordering: mark that order (matched by ref + phone) as paid by bit. */
@@ -410,9 +526,9 @@ function bitPaid_(p) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    var rows = readOrders_(), hit = 0;
+    var rows = readOrders_(), hit = 0, mine = ownerOf_(rows, p);
     rows.forEach(function (r) {
-      if (r.ref === ref && phoneKey_(r.phone) === pk) { r.paid = 'bit'; hit++; }
+      if (r.ref === ref && mine(r)) { r.paid = 'bit'; hit++; }
     });
     if (hit) writeTable_('Orders', rows);
     return { ok: true, marked: hit };
@@ -422,19 +538,16 @@ function bitPaid_(p) {
 }
 
 function history_(p) {
-  var pk = phoneKey_(p.phone);
-  var em = str_(p.email, 120).toLowerCase();
-  if (pk.length < 9) throw new Error('טלפון לא תקין');
+  var rows = readOrders_();
+  var mine = ownerOf_(rows, p);
   var groups = {};
   var list = [];
-  readOrders_().forEach(function (o) {
-    if (phoneKey_(o.phone) !== pk) return;
-    if (o.email && o.email.toLowerCase() !== em) return;
+  rows.forEach(function (o) {
+    if (!mine(o)) return;
     var key = o.ref || o.id;
     if (!groups[key]) {
-      // no: number to show (orders typed by the owner have none). open: not delivered yet. The note is left out on
-      // purpose: without an email on the order, a phone number alone is enough to read this list.
-      groups[key] = { ref: key, no: o.source === 'customer' ? o.ref : '', date: o.date, created: o.created, want: o.want,
+      // no: number to show (orders typed by the owner have none). open: not delivered yet. conf: waiting for WhatsApp.
+      groups[key] = { ref: key, no: o.source === 'customer' ? o.ref : '', date: o.date, created: o.created, want: o.want, conf: o.conf,
         paid: true, open: false, items: [], total: 0 };
       list.push(groups[key]);
     }
@@ -445,7 +558,7 @@ function history_(p) {
     if (!o.batch) groups[key].open = true;
   });
   list.sort(function (a, b) { return String(b.created || b.date).localeCompare(String(a.created || a.date)); });
-  return { ok: true, orders: list.slice(0, 50) };
+  return { ok: true, orders: list.slice(0, 50), wa: list.some(function (g) { return g.conf === 'wait'; }) ? ownerWhatsapp_() : '' };
 }
 
 function itemsTable_(lines) {
@@ -461,7 +574,7 @@ function itemsTable_(lines) {
 }
 
 /** Customer confirmation mail design: the app colors, inline styles and tables only (mail apps ignore most other CSS). */
-function customerMailHtml_(name, phone, email, ref, date, lines, total, want, note) {
+function customerMailHtml_(name, phone, email, ref, date, lines, total, want, note, wa) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}).*$/, '$3/$2/$1 $4');
   var cell = 'padding:11px 6px;border-bottom:1px solid #EBD7BC;font-size:15px;color:#3E2A1E;';
   var th = 'padding:9px 6px;font-size:13px;font-weight:600;color:#5C4030;background:#FBF1EC;';
@@ -486,8 +599,10 @@ function customerMailHtml_(name, phone, email, ref, date, lines, total, want, no
     '<tr><td align="center" style="background:#FBF1EC;padding:18px 16px 12px">' +
       '<img src="' + LOGO_URL + '" width="230" alt="דניאל אודיה - קינוחי פירות מעוצבים" style="display:block;width:230px;max-width:80%;height:auto;border:0;margin:0 auto;font-size:22px;font-weight:700;color:#5C4030"></td></tr>' +
     '<tr><td align="center" style="background:#B25E73;padding:14px 16px;color:#ffffff">' +
-      '<div style="font-size:21px;font-weight:700">ההזמנה שלך התקבלה</div>' +
+      '<div style="font-size:21px;font-weight:700">' + (wa ? 'קיבלנו את ההזמנה, נשאר לאשר' : 'ההזמנה שלך התקבלה') + '</div>' +
       '<div style="font-size:14px;margin-top:4px">שלום ' + esc_(name) + ', תודה שהזמנת!</div></td></tr>' +
+    (wa ? '<tr><td align="center" style="padding:18px 20px 0;font-size:15px;color:#3E2A1E">ההזמנה תטופל אחרי אישור בוואטסאפ, מהטלפון שאיתו הזמנת. אם כבר שלחת את ההודעה, אין צורך לשלוח שוב.<br>' +
+      '<a href="' + esc_(confirmUrl_(wa, ref, name, total)) + '" style="display:inline-block;margin-top:12px;background:#1F7A4D;color:#ffffff;font-weight:700;font-size:16px;text-decoration:none;padding:12px 24px;border-radius:8px">אישור ההזמנה בוואטסאפ</a></td></tr>' : '') +
     '<tr><td align="right" style="padding:20px 20px 6px">' + title('הפרטים שלך') + tbl +
       field('שם', esc_(name)) + field('טלפון', ltr(phone)) + field('אימייל', email ? ltr(email) : 'לא הוזן') + '</table></td></tr>' +
     '<tr><td align="right" style="padding:14px 20px 6px">' + title('פרטי ההזמנה') + tbl +
@@ -503,11 +618,11 @@ function customerMailHtml_(name, phone, email, ref, date, lines, total, want, no
     '<div style="text-align:center;font-size:12px;color:#7A6250;padding-top:12px">מייל זה נשלח אוטומטית.</div></div>';
 }
 
-function sendConfirmation_(email, name, phone, ref, date, lines, total, want, note) {
+function sendConfirmation_(email, name, phone, ref, date, lines, total, want, note, wa) {
   MailApp.sendEmail({
     to: email,
-    subject: SHOP_NAME + ' - אישור הזמנה ' + ref,
-    htmlBody: customerMailHtml_(name, phone, email, ref, date, lines, total, want, note),
+    subject: SHOP_NAME + (wa ? ' - נשאר לאשר את הזמנה ' : ' - אישור הזמנה ') + ref,
+    htmlBody: customerMailHtml_(name, phone, email, ref, date, lines, total, want, note, wa),
     name: SHOP_NAME
   });
 }
@@ -522,9 +637,9 @@ function ownerEmail_() {
  * empty = no mail needed (orders typed by the owner, and orders from before this column existed).
  * Call only while holding the script lock, so the same order can not be mailed twice in parallel.
  */
-function notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note) {
+function notifyOwnerOnce_(name, phone, email, ref, date, lines, total, want, note, conf) {
   try {
-    sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note);
+    sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note, conf);
     markMailed_(ref);
     return true;
   } catch (e) {
@@ -562,14 +677,15 @@ function retryOwnerMails_() {
       total += t;
       return { dessert: o.dessert, qty: o.qty, price: o.price, pair: o.pair, total: t };
     });
-    if (!notifyOwnerOnce_(f.customer, f.phone, f.email, f.ref, f.date, lines, total, f.want, f.note)) return;
+    if (!notifyOwnerOnce_(f.customer, f.phone, f.email, f.ref, f.date, lines, total, f.want, f.note, f.conf)) return;
   }
 }
 
-function sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note) {
+function sendOwnerNotice_(name, phone, email, ref, date, lines, total, want, note, conf) {
   var when = String(date).replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3/$2/$1');
   var html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:560px">' +
     '<h2 style="color:#7A2336">הזמנה חדשה</h2>' +
+    (conf === 'wait' ? '<p style="color:#9A5B00"><b>ממתינה לאישור בוואטסאפ.</b> אחרי שמגיעה הודעה מהטלפון של הלקוח, מאשרים בדף הניהול.</p>' : '') +
     '<p><b>פרטי הלקוח</b><br>שם: ' + esc_(name) +
     '<br>טלפון: <span dir="ltr">' + esc_(phone) + '</span>' +
     '<br>אימייל: ' + (email ? '<span dir="ltr">' + esc_(email) + '</span>' : 'לא הוזן') + '</p>' +
@@ -588,7 +704,7 @@ function state_() {
   return {
     desserts: readDesserts_(),
     customers: readCustomers_(),
-    orders: readOrders_()
+    orders: readOrders_().map(function (o) { delete o.dev; delete o.req; return o; }) // server-only columns
   };
 }
 
@@ -618,6 +734,7 @@ function sync_(p) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    if (typeof p.wa === 'string') setOwnerWhatsapp_(p.wa);
     if (p.dessertOps) applyDessertOps_(p.dessertOps);
     else if (Array.isArray(p.desserts)) {
       // Admin pages before v1.8.5 send the whole list, sometimes without the deal price: an empty one never deletes a saved one.
@@ -646,7 +763,9 @@ function sync_(p) {
           var old = rows[idx[r.id]];
           r.created = old.created || r.created || new Date().toISOString();
           // only the server sets these, the admin page can not change them
-          r.mailed = old.mailed; r.want = old.want; r.note = old.note; r.req = old.req;
+          r.mailed = old.mailed; r.want = old.want; r.note = old.note; r.req = old.req; r.dev = old.dev;
+          // the only change the admin page can make: a waiting order becomes confirmed
+          r.conf = old.conf === 'wait' && r.conf === 'yes' ? 'yes' : old.conf;
           if (o.pair === undefined) r.pair = old.pair; // sent by a page that does not know the deal price
           rows[idx[r.id]] = r;
         } else {
@@ -662,7 +781,7 @@ function sync_(p) {
     }
     ensureCustomersFromOrders_();
     retryOwnerMails_();
-    return { ok: true, dessertOps: true, state: state_() };
+    return { ok: true, dessertOps: true, wa: ownerWhatsapp_(), state: state_() };
   } finally {
     lock.releaseLock();
   }
