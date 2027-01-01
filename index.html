@@ -175,7 +175,7 @@ main{padding:14px 12px 110px}
   var CFGKEY = 'dessert-cfg-v1';
   var DEFAULT_DESSERTS = ['בננה', 'פקאן', 'פיסטוק', 'פופקורן', 'מנגו', 'תות', 'אננס', 'פסיפלורה', 'פטל', 'פולי קפה', 'כדור קינדר', 'אוכמניות'];
   var cfg = loadCfg();
-  var APP_VERSION = '1.10.0'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
+  var APP_VERSION = '1.10.1'; /* X.Y.Z - Z: small change, Y: medium change, X: massive change. Keep equal to version.json and APP_VERSION in order.html */
   document.getElementById('ver').textContent = 'גרסה מספר : ' + APP_VERSION;
 
   function checkUpdate(manual) { /* reload when version.json in the repo shows a newer APP_VERSION */
@@ -1211,20 +1211,22 @@ main{padding:14px 12px 110px}
     box.appendChild(el('div', { class: 'sum' }, [items, el('div', { class: 'grand', text: 'עלות כוללת: ' + money(grand) })]));
   }
 
-  /* Price list from the printed menu (Dec 2026). pair = price for 2 units, 0 = no deal. */
+  /* Price list from the printed menu (Jan 2027): name, price, price for 2 units (0 = no deal), another name it may have in the app. */
   var PRICE_LIST = [
-    ['פופקורן', 20, 35], ['מנגו', 35, 0], ['פטל', 40, 0], ['פיסטוק', 45, 0], ['פול קפה', 20, 35],
-    ['תות', 15, 25], ['בננה', 15, 25], ['אוכמניה', 40, 0], ['פסיפלורה', 40, 0], ['פקאן', 45, 0],
-    ['לימון', 20, 35], ['דובדבן', 40, 0], ['אגוז לוז', 40, 0]
+    ['פופקורן', 20, 35], ['מנגו', 35, 0], ['פטל', 40, 0], ['פיסטוק', 45, 0], ['פול קפה', 20, 35, 'פולי קפה'],
+    ['תות', 15, 25], ['בננה', 15, 25], ['אוכמניה', 40, 0, 'אוכמניות'], ['פסיפלורה', 40, 0], ['פקאן', 45, 0],
+    ['לימון', 20, 35], ['דובדבן', 40, 0], ['אגוז לוז', 40, 0],
+    ['פול קקאו', 40, 0], ['מקל וניל', 15, 20], ['בוטן', 40, 0], ['אננס', 40, 0]
   ];
   function loadPriceList() {
     if (!confirm('לעדכן מחירים ומבצעים לפי המחירון? קינוחים חסרים יתווספו. קינוחים שלא במחירון יישארו, ואפשר לאפס את המחיר שלהם ל-0 כדי להסתיר אותם מלקוחות.')) return;
     var added = 0, changed = 0;
     PRICE_LIST.forEach(function (p) {
       /* match names ignoring extra spaces and invisible marks, so an existing dessert is updated and not added twice */
-      var d = state.desserts.filter(function (x) { return cleanName(x.name) === p[0]; })[0];
+      var d = state.desserts.filter(function (x) { return cleanName(x.name) === p[0]; })[0] ||
+        state.desserts.filter(function (x) { return p[3] && cleanName(x.name) === p[3]; })[0];
       if (!d) { d = { name: p[0], price: 0, pair: 0 }; state.desserts.push(d); added++; }
-      else if (d.name !== p[0]) { renameDessert(d.name, p[0]); changed++; }
+      else if (d.name !== p[0] && cleanName(d.name) === p[0]) { renameDessert(d.name, p[0]); changed++; }
       if (num(d.price) !== p[1] || num(d.pair) !== p[2]) { d.price = p[1]; d.pair = p[2]; changed++; }
     });
     save(); render();
